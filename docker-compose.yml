@@ -8,6 +8,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./site:/srv/site:ro
+      - minecraft_data:/srv/minecraft:ro
       - caddy_data:/data
       - caddy_config:/config
 
@@ -22,7 +23,7 @@ services:
       TYPE: "PAPER"
       VERSION: "26.4"
       MEMORY: "3G"
-      PLUGINS: "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot,https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot"
+      PLUGINS: "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot,https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot,https://github.com/BlueMap-Minecraft/BlueMap/releases/download/v5.21/BlueMap-5.21-paper.jar"
     volumes:
       - minecraft_data:/data
     stdin_open: true

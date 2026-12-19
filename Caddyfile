@@ -1,6 +1,14 @@
 jish.site, www.jish.site {
-	root * /srv/site
-	file_server
+	handle_path /map* {
+		root * /srv/minecraft/bluemap/web
+		file_server
+	}
+
+	handle {
+		root * /srv/site
+		file_server
+	}
+
 	encode gzip zstd
 	log {
 		output stdout
