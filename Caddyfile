@@ -1,0 +1,8 @@
+jish.site, www.jish.site {
+	root * /srv/site
+	file_server
+	encode gzip zstd
+	log {
+		output stdout
+	}
+}
