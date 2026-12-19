@@ -15,12 +15,14 @@ services:
     image: itzg/minecraft-server
     restart: unless-stopped
     ports:
-      - "25565:25565"
+      - "25565:25565"      # Java
+      - "19132:19132/udp"  # Bedrock via Geyser
     environment:
       EULA: "TRUE"
-      TYPE: "VANILLA"
-      VERSION: "LATEST"
+      TYPE: "PAPER"
+      VERSION: "26.3"      # pinned to the version Geyser currently supports
       MEMORY: "3G"
+      PLUGINS: "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot,https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot"
     volumes:
       - minecraft_data:/data
     stdin_open: true
