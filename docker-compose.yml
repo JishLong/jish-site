@@ -25,7 +25,9 @@ services:
       FORWARD_SECRET: "${FORWARD_SECRET}"
       PLUGINS: "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/velocity,https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/velocity"
     volumes:
-      - ./proxy/config:/config:ro
+      # Mounted directly over the image's own files, so our versions always win.
+      - ./proxy/config/velocity.toml:/server/velocity.toml:ro
+      - ./proxy/config/forwarding.secret:/server/forwarding.secret:ro
       - proxy_data:/server
 
   # Paper 26.4 backend. Not exposed to the internet; only the proxy reaches it.

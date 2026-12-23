@@ -17,10 +17,16 @@ if [ ! -f .env ]; then
   echo "Created .env with a new forwarding secret."
 fi
 
-# 2. Start everything.
+# 2. Proxy secret file: written from .env every run, so it always matches the backend.
+#    Gitignored; it is mounted into the proxy container.
+FORWARD_SECRET=$(grep '^FORWARD_SECRET=' .env | cut -d= -f2-)
+printf '%s\n' "$FORWARD_SECRET" > proxy/config/forwarding.secret
+chmod 600 proxy/config/forwarding.secret
+
+# 3. Start everything.
 docker compose up -d --remove-orphans
 
-# 3. Floodgate key: the proxy creates it on first start. Wait for it, then
+# 4. Floodgate key: the proxy creates it on first start. Wait for it, then
 #    share it with the backend and Geyser so Bedrock logins work.
 KEY_SRC=/server/plugins/floodgate/key.pem
 echo "Waiting for the proxy to create the Floodgate key..."
