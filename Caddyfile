@@ -1,10 +1,22 @@
+(bluemap_files) {
+	# BlueMap stores some files only as .gz. Serve the .gz file, labelled as gzip.
+	@gzonly {
+		not file {path}
+		file {path}.gz
+	}
+	rewrite @gzonly {path}.gz
+	header @gzonly Content-Encoding gzip
+	header @gzonly Content-Type application/json
+	file_server {
+		precompressed gzip
+	}
+}
+
 jish.site, www.jish.site {
 	redir /map /map/ permanent
 	handle_path /map/* {
 		root * /srv/minecraft/bluemap/web
-		file_server {
-			precompressed gzip
-		}
+		import bluemap_files
 	}
 
 	# BlueMap's page requests its assets, languages, settings and map tiles
@@ -12,9 +24,7 @@ jish.site, www.jish.site {
 	@bluemap path /assets/* /lang/* /maps/* /tiles/* /settings.json
 	handle @bluemap {
 		root * /srv/minecraft/bluemap/web
-		file_server {
-			precompressed gzip
-		}
+		import bluemap_files
 	}
 
 	handle {
