@@ -4,9 +4,9 @@ jish.site, www.jish.site {
 		file_server
 	}
 
-	# BlueMap's page links its assets with absolute paths (/assets/...),
-	# so serve them from the BlueMap folder too.
-	handle /assets/* {
+	# BlueMap's page requests its assets, languages, settings and map tiles
+	# with absolute paths, which bypass the /map rule. Serve them from the BlueMap folder.
+	handle /assets/* /lang/* /maps/* /tiles/* /settings.json {
 		root * /srv/minecraft/bluemap/web
 		file_server
 	}
