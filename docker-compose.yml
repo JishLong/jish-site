@@ -22,9 +22,10 @@ services:
       - "19132:19132/tcp"  # Geyser built-in signaling (nethernet)
     environment:
       TYPE: "VELOCITY"
+      VELOCITY_VERSION: "4.4.1"
       REPLACE_ENV_VARIABLES: "TRUE"
       FORWARD_SECRET: "${FORWARD_SECRET}"
-      PLUGINS: "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/velocity,https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/velocity"
+      PLUGINS: "https://download.geysermc.org/v2/projects/geyser/versions/2.12.2/builds/1351/downloads/velocity,https://download.geysermc.org/v2/projects/floodgate/versions/2.2.5/builds/143/downloads/velocity"
     volumes:
       # Mounted directly over the image's own files, so our versions always win.
       - ./proxy/config/velocity.toml:/server/velocity.toml
@@ -38,14 +39,14 @@ services:
     environment:
       EULA: "TRUE"
       TYPE: "PAPER"
-      VERSION: "26.4"
+      VERSION: "26.4.1"
       MEMORY: "3G"
       ONLINE_MODE: "FALSE"          # Velocity handles authentication
       CFG_FORWARD_SECRET: "${FORWARD_SECRET}"
       REPLACE_ENV_VARIABLES: "TRUE"
       FORWARD_SECRET: "${FORWARD_SECRET}"
-      MODRINTH_PROJECTS: "viaversion,viabackwards"
-      PLUGINS: "https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot,https://github.com/BlueMap-Minecraft/BlueMap/releases/download/v5.21/BlueMap-5.21-paper.jar"
+      MODRINTH_PROJECTS: "viaversion:5.13.2,viabackwards:5.13.2"
+      PLUGINS: "https://download.geysermc.org/v2/projects/floodgate/versions/2.2.5/builds/143/downloads/spigot,https://github.com/BlueMap-Minecraft/BlueMap/releases/download/v5.21/BlueMap-5.21-paper.jar"
     volumes:
       - ./backend/config:/config:ro
       - minecraft_data:/data
