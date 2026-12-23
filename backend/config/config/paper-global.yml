@@ -1,0 +1,6 @@
+# Draft: Paper Velocity forwarding. Path and keys should be checked against Paper 26.4 defaults.
+proxies:
+  velocity:
+    enabled: true
+    online-mode: true
+    secret: '${FORWARD_SECRET}'

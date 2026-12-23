@@ -12,20 +12,38 @@ services:
       - caddy_data:/data
       - caddy_config:/config
 
-  minecraft:
-    image: itzg/minecraft-server
+  # Public entry point. Java players and Geyser (Bedrock) both connect here.
+  proxy:
+    image: itzg/mc-proxy
     restart: unless-stopped
     ports:
       - "25565:25565"      # Java
       - "19132:19132/udp"  # Bedrock via Geyser
     environment:
+      TYPE: "VELOCITY"
+      REPLACE_ENV_VARIABLES: "TRUE"
+      FORWARD_SECRET: "${FORWARD_SECRET}"
+      PLUGINS: "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/velocity,https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/velocity"
+    volumes:
+      - ./proxy/config:/config:ro
+      - proxy_data:/server
+
+  # Paper 26.4 backend. Not exposed to the internet; only the proxy reaches it.
+  backend:
+    image: itzg/minecraft-server
+    restart: unless-stopped
+    environment:
       EULA: "TRUE"
       TYPE: "PAPER"
       VERSION: "26.4"
       MEMORY: "3G"
+      ONLINE_MODE: "FALSE"          # Velocity handles authentication
+      REPLACE_ENV_VARIABLES: "TRUE"
+      FORWARD_SECRET: "${FORWARD_SECRET}"
       MODRINTH_PROJECTS: "viaversion,viabackwards"
-      PLUGINS: "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot,https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot,https://github.com/BlueMap-Minecraft/BlueMap/releases/download/v5.21/BlueMap-5.21-paper.jar"
+      PLUGINS: "https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot,https://github.com/BlueMap-Minecraft/BlueMap/releases/download/v5.21/BlueMap-5.21-paper.jar"
     volumes:
+      - ./backend/config:/config:ro
       - minecraft_data:/data
     stdin_open: true
     tty: true
@@ -34,3 +52,4 @@ volumes:
   caddy_data:
   caddy_config:
   minecraft_data:
+  proxy_data:
