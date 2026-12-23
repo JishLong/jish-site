@@ -19,6 +19,7 @@ services:
     ports:
       - "25565:25565"      # Java
       - "19132:19132/udp"  # Bedrock via Geyser
+      - "19132:19132/tcp"  # Geyser built-in signaling (nethernet)
     environment:
       TYPE: "VELOCITY"
       REPLACE_ENV_VARIABLES: "TRUE"
