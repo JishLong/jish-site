@@ -4,6 +4,13 @@ jish.site, www.jish.site {
 		file_server
 	}
 
+	# BlueMap's page links its assets with absolute paths (/assets/...),
+	# so serve them from the BlueMap folder too.
+	handle /assets/* {
+		root * /srv/minecraft/bluemap/web
+		file_server
+	}
+
 	handle {
 		root * /srv/site
 		file_server
