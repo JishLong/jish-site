@@ -45,8 +45,7 @@ services:
       CFG_FORWARD_SECRET: "${FORWARD_SECRET}"
       REPLACE_ENV_VARIABLES: "TRUE"
       FORWARD_SECRET: "${FORWARD_SECRET}"
-      MODRINTH_PROJECTS: "viaversion:5.13.2,viabackwards:5.13.2"
-      PLUGINS: "https://download.geysermc.org/v2/projects/floodgate/versions/2.2.5/builds/143/downloads/spigot,https://github.com/BlueMap-Minecraft/BlueMap/releases/download/v5.21/BlueMap-5.21-paper.jar"
+      PLUGINS: "https://github.com/ViaVersion/ViaVersion/releases/download/5.13.2/ViaVersion-5.13.2.jar,https://github.com/ViaVersion/ViaBackwards/releases/download/5.13.2/ViaBackwards-5.13.2.jar,https://download.geysermc.org/v2/projects/floodgate/versions/2.2.5/builds/143/downloads/spigot,https://github.com/BlueMap-Minecraft/BlueMap/releases/download/v5.21/BlueMap-5.21-paper.jar"
     volumes:
       - ./backend/config:/config:ro
       - minecraft_data:/data
