@@ -14,3 +14,6 @@ main = "backend:25565"
 try = [
     "main"
 ]
+
+# Explicit and empty, so Velocity does not fall back to its example forced hosts.
+[forced-hosts]

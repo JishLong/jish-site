@@ -34,6 +34,12 @@ for _ in $(seq 1 60); do
   if docker compose exec -T proxy test -f "$KEY_SRC" 2>/dev/null; then
     break
   fi
+  # Stop waiting as soon as the proxy is not running (e.g. crash-looping).
+  if [ "$(docker inspect -f '{{.State.Running}}' "$(docker compose ps -q proxy)" 2>/dev/null)" != "true" ]; then
+    echo "The proxy is not running, so it cannot create the key." >&2
+    echo "Check: docker compose logs --tail 80 proxy" >&2
+    exit 1
+  fi
   sleep 5
 done
 
