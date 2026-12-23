@@ -41,6 +41,7 @@ services:
       VERSION: "26.4"
       MEMORY: "3G"
       ONLINE_MODE: "FALSE"          # Velocity handles authentication
+      CFG_FORWARD_SECRET: "${FORWARD_SECRET}"
       REPLACE_ENV_VARIABLES: "TRUE"
       FORWARD_SECRET: "${FORWARD_SECRET}"
       MODRINTH_PROJECTS: "viaversion,viabackwards"

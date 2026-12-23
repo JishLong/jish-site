@@ -3,4 +3,4 @@ proxies:
   velocity:
     enabled: true
     online-mode: true
-    secret: '${FORWARD_SECRET}'
+    secret: '${CFG_FORWARD_SECRET}'
