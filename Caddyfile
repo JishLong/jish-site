@@ -2,7 +2,9 @@ jish.site, www.jish.site {
 	redir /map /map/ permanent
 	handle_path /map/* {
 		root * /srv/minecraft/bluemap/web
-		file_server
+		file_server {
+			precompressed gzip
+		}
 	}
 
 	# BlueMap's page requests its assets, languages, settings and map tiles
@@ -10,7 +12,9 @@ jish.site, www.jish.site {
 	@bluemap path /assets/* /lang/* /maps/* /tiles/* /settings.json
 	handle @bluemap {
 		root * /srv/minecraft/bluemap/web
-		file_server
+		file_server {
+			precompressed gzip
+		}
 	}
 
 	handle {
