@@ -1,5 +1,6 @@
 jish.site, www.jish.site {
-	handle_path /map* {
+	@map path /map /map/*
+	handle_path @map {
 		root * /srv/minecraft/bluemap/web
 		file_server
 	}
