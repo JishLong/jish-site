@@ -42,6 +42,9 @@ services:
       VERSION: "26.4.1"
       MEMORY: "3G"
       ONLINE_MODE: "FALSE"          # Velocity handles authentication
+      SEED: "4847868326525982355"
+      MODE: "creative"
+      FORCE_GAMEMODE: "true"
       CFG_FORWARD_SECRET: "${FORWARD_SECRET}"
       REPLACE_ENV_VARIABLES: "TRUE"
       FORWARD_SECRET: "${FORWARD_SECRET}"
