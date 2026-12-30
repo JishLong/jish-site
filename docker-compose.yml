@@ -32,23 +32,25 @@ services:
       - ./proxy/config/forwarding.secret:/server/forwarding.secret
       - proxy_data:/server
 
-  # Paper 26.4 backend. Not exposed to the internet; only the proxy reaches it.
+  # Fabric 26.4.1 backend (test environment). Not exposed; only the proxy reaches it.
   backend:
     image: itzg/minecraft-server
     restart: unless-stopped
     environment:
       EULA: "TRUE"
-      TYPE: "PAPER"
+      TYPE: "FABRIC"
       VERSION: "26.4.1"
       MEMORY: "3G"
       ONLINE_MODE: "FALSE"          # Velocity handles authentication
       SEED: "4847868326525982355"
       MODE: "creative"
+      SPAWN_PROTECTION: "0"
       FORCE_GAMEMODE: "true"
-      CFG_FORWARD_SECRET: "${FORWARD_SECRET}"
+      MODRINTH_PROJECTS: "fabric-api,viafabric,distanthorizons,viaversion,viabackwards,bluemap,fabricproxy-lite"
+      MODRINTH_DOWNLOAD_DEPENDENCIES: "required"
+      MODRINTH_ALLOWED_VERSION_TYPE: "alpha"
       REPLACE_ENV_VARIABLES: "TRUE"
       FORWARD_SECRET: "${FORWARD_SECRET}"
-      PLUGINS: "https://github.com/ViaVersion/ViaVersion/releases/download/5.13.2/ViaVersion-5.13.2.jar,https://github.com/ViaVersion/ViaBackwards/releases/download/5.13.2/ViaBackwards-5.13.2.jar,https://download.geysermc.org/v2/projects/floodgate/versions/2.2.5/builds/143/downloads/spigot,https://github.com/BlueMap-Minecraft/BlueMap/releases/download/v5.31/BlueMap-5.31-paper.jar"
     volumes:
       - ./backend/config:/config:ro
       - minecraft_data:/data
