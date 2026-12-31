@@ -1,3 +1,4 @@
+ 
 services:
   web:
     image: caddy:2
@@ -57,8 +58,38 @@ services:
     stdin_open: true
     tty: true
 
+  # Pi-hole: DNS and DHCP for the home LAN. Host networking so DHCP broadcasts reach devices.
+  pihole:
+    image: pihole/pihole:2026.12.0
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    environment:
+      TZ: "America/New_York"
+      FTLCONF_webserver_api_password: "${PIHOLE_PASSWORD}"
+      FTLCONF_webserver_port: "8080"
+      FTLCONF_dns_listeningMode: "SINGLE"
+      FTLCONF_dns_interface: "eno2"
+      FTLCONF_dns_upstreams: "1.1.1.1;9.9.9.9"
+      FTLCONF_dns_hosts: "192.168.1.113 jish.site;192.168.1.113 www.jish.site"
+      FTLCONF_dhcp_active: "true"
+      FTLCONF_dhcp_start: "192.168.1.64"
+      FTLCONF_dhcp_end: "192.168.1.253"
+      FTLCONF_dhcp_router: "192.168.1.254"
+      FTLCONF_dhcp_netmask: "255.255.255.0"
+      FTLCONF_dhcp_leaseTime: "24h"
+      FTLCONF_dhcp_hosts: "04:d4:c4:de:1a:da,192.168.1.113,jish-server"
+    volumes:
+      - pihole_etc:/etc/pihole
+      - pihole_dnsmasq:/etc/dnsmasq.d
+
 volumes:
   caddy_data:
   caddy_config:
   minecraft_data:
   proxy_data:
+  pihole_etc:
+  pihole_dnsmasq:
+
