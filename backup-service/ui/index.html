@@ -24,6 +24,7 @@
   td.num { text-align:right; white-space:nowrap; }
   .tag { font-size:11px; padding:1px 6px; border-radius:4px; background:#e4e1d8; color:#333; }
   .tag.manual { background:#f0dfc8; }
+  .tag.pinned { background:var(--green); color:#fff; }
   .empty { padding:18px; color:var(--muted); background:#fff; border:1px solid var(--line); border-radius:8px; }
   a { color:var(--green); }
 </style>
@@ -85,21 +86,33 @@ function renderList(items) {
     return;
   }
   const rows = items.map(b => {
-    const kind = b.name.endsWith("-manual.tar.gz") ? "manual" : "scheduled";
+    const kind = b.name.includes("-manual") ? "manual" : "scheduled";
+    const pinned = b.name.includes("-pinned");
     return `<tr>
       <td>${esc(b.created.replace("T", " "))}</td>
-      <td><span class="tag ${kind}">${kind}</span></td>
+      <td><span class="tag ${kind}">${kind}</span>${pinned ? ' <span class="tag pinned">pinned</span>' : ""}</td>
       <td class="num">${fmtSize(b.size)}</td>
       <td class="num"><a href="files/${encodeURIComponent(b.name)}" download>Download</a></td>
+      <td class="num"><button data-pin="${esc(b.name)}" data-pinned="${pinned}">${pinned ? "Unpin" : "Pin"}</button></td>
       <td class="num"><button class="danger" data-name="${esc(b.name)}">Delete</button></td>
     </tr>`;
   }).join("");
   el.innerHTML = `<table>
-    <thead><tr><th>Created</th><th>Type</th><th>Size</th><th></th><th></th></tr></thead>
+    <thead><tr><th>Created</th><th>Type</th><th>Size</th><th></th><th></th><th></th></tr></thead>
     <tbody>${rows}</tbody></table>`;
   el.querySelectorAll("button[data-name]").forEach(btn => {
     btn.addEventListener("click", () => remove(btn.dataset.name));
   });
+  el.querySelectorAll("button[data-pin]").forEach(btn => {
+    btn.addEventListener("click", () => togglePin(btn.dataset.pin, btn.dataset.pinned === "true"));
+  });
+}
+
+async function togglePin(name, currentlyPinned) {
+  const action = currentlyPinned ? "unpin" : "pin";
+  const res = await fetch(`api/backups/${encodeURIComponent(name)}/${action}`, { method: "POST" });
+  if (!res.ok) alert(`${action} failed (HTTP ${res.status}).`);
+  load();
 }
 
 async function startBackup() {

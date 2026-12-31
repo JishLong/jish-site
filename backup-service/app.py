@@ -29,7 +29,8 @@ BACKUP_DIR = pathlib.Path(os.environ.get("BACKUP_DIR", "/backups"))
 WORLDS = [w for w in os.environ.get("WORLDS", "world,world_nether,world_the_end").split(",") if w]
 INTERVAL_HOURS = float(os.environ.get("INTERVAL_HOURS", "6"))
 KEEP = int(os.environ.get("KEEP_BACKUPS", "28"))
-NAME_RE = re.compile(r"^world-\d{8}-\d{6}-(scheduled|manual)\.tar\.gz$")
+NAME_RE = re.compile(r"^world-\d{8}-\d{6}-(scheduled|manual)(-pinned)?\.tar\.gz$")
+PIN_MARK = "-pinned"
 
 lock = threading.Lock()
 state = {"running": False, "last": None, "last_error": None, "next_scheduled": None}
@@ -101,9 +102,27 @@ def list_backups():
 
 
 def prune():
-    for old in list_backups()[KEEP:]:
+    # Pinned backups ("-pinned" in the name) are never pruned. Only unpinned ones count toward KEEP.
+    unpinned = [b for b in list_backups() if PIN_MARK not in b["name"]]
+    for old in unpinned[KEEP:]:
         (BACKUP_DIR / old["name"]).unlink(missing_ok=True)
         log(f"pruned {old['name']}")
+
+
+def set_pinned(name, pinned):
+    """Pin or unpin a backup by renaming it. Returns the new name."""
+    if not NAME_RE.match(name):
+        raise ValueError("invalid backup name")
+    src = BACKUP_DIR / name
+    if not src.exists():
+        raise FileNotFoundError(name)
+    base = name[: -len(".tar.gz")]
+    base = base[: -len(PIN_MARK)] if base.endswith(PIN_MARK) else base
+    new_name = base + (PIN_MARK if pinned else "") + ".tar.gz"
+    if new_name != name:
+        src.rename(BACKUP_DIR / new_name)
+        log(f"{'pinned' if pinned else 'unpinned'} {new_name}")
+    return new_name
 
 
 def _skip_locks(info):
@@ -193,11 +212,21 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path.split("?")[0] == "/api/backups":
+        path = self.path.split("?")[0]
+        if path == "/api/backups":
             if lock.locked():
                 return self._json(409, {"error": "a backup is already running"})
             run_in_background("manual")
             return self._json(202, {"started": True})
+        match = re.fullmatch(r"/api/backups/([^/]+)/(pin|unpin)", path)
+        if match:
+            try:
+                new_name = set_pinned(match.group(1), match.group(2) == "pin")
+            except FileNotFoundError:
+                return self._json(404, {"error": "no such backup"})
+            except ValueError:
+                return self._json(400, {"error": "invalid backup name"})
+            return self._json(200, {"name": new_name})
         self._json(404, {"error": "not found"})
 
     def do_DELETE(self):
