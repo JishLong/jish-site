@@ -1,7 +1,7 @@
 # Draft Velocity config. Written from the Velocity 4.4.1 default, not yet tested against a live backend.
 config-version = "2.9"
 bind = "0.0.0.0:25565"
-motd = "<#09add3>jish.site"
+motd = "<#09add3>craft.jish.site"
 show-max-players = 100
 online-mode = true
 force-key-authentication = true
@@ -11,9 +11,11 @@ forwarding-secret-file = "forwarding.secret"
 [servers]
 main = "backend:25565"
 
-try = [
+# Empty on purpose: only craft.jish.site reaches the server. Other hostnames are refused.
+try = []
+
+# Explicit, so Velocity does not fall back to its example forced hosts.
+[forced-hosts]
+"craft.jish.site" = [
     "main"
 ]
-
-# Explicit and empty, so Velocity does not fall back to its example forced hosts.
-[forced-hosts]
