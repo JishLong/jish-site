@@ -49,7 +49,7 @@ services:
       MODE: "creative"
       SPAWN_PROTECTION: "0"
       FORCE_GAMEMODE: "true"
-      MODRINTH_PROJECTS: "fabric-api,viafabric,viaversion,viabackwards,bluemap,fabricproxy-lite"
+      MODRINTH_PROJECTS: "fabric-api,viafabric,viaversion,viabackwards,bluemap,fabricproxy-lite,lithium,ferrite-core,c2me-fabric"
       MODRINTH_DOWNLOAD_DEPENDENCIES: "required"
       MODRINTH_ALLOWED_VERSION_TYPE: "alpha"
       REPLACE_ENV_VARIABLES: "TRUE"
