@@ -1,7 +1,7 @@
 # Draft Velocity config. Written from the Velocity 4.4.1 default, not yet tested against a live backend.
 config-version = "2.9"
 bind = "0.0.0.0:25565"
-motd = "<#09add3>craft.jish.site"
+motd = "<#2E8B2E>6GWR S10</#2E8B2E> <white>-</white> <#7A4A21>PeteCraft</#7A4A21>"
 show-max-players = 100
 online-mode = true
 force-key-authentication = true

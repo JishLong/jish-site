@@ -31,6 +31,7 @@ services:
       # Mounted directly over the image's own files, so our versions always win.
       - ./proxy/config/velocity.toml:/server/velocity.toml
       - ./proxy/config/forwarding.secret:/server/forwarding.secret
+      - ./proxy/config/server-icon.png:/server/server-icon.png
       - proxy_data:/server
 
   # Fabric 26.4.1 backend (test environment). Not exposed; only the proxy reaches it.
