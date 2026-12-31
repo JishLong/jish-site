@@ -89,7 +89,6 @@ Forward TCP 25565, UDP 19132 and TCP 19132 to the server.
 - **Two DHCP servers on one LAN** give devices inconsistent DNS and can hand out the same address twice. Only one may run. Check that the AT&T DHCP is off before Pi-hole's DHCP is on.
 - **Pi-hole DNS "Address in use":** it means something else holds port 53 on the host. On this server that was `systemd-resolved`'s stub, now disabled.
 - **The router's loopback doesn't work for 443 or 25565.** Devices on the LAN can't reach `jish.site` or the Minecraft port through the public IP. Port 80 does loop back. Use Pi-hole's `jish.site` record (or the hosts file) for home devices, and `192.168.1.113:25565` for Minecraft.
-- **Pi-hole is not in this repo.** Its service is in the server's `docker-compose.yml` only, so the committed compose file doesn't match the server until it's merged.
 - **Bedrock won't connect without TCP 19132.** Geyser's signaling uses TCP.
 - **BlueMap commands:** on 5.31, the full-map command is `bluemap update world`. `bluemap render` is not a valid command. Run them with `docker compose exec backend rcon-cli "..."`.
 - **Blank or black BlueMap tiles:** check that the textures exist (`/data/bluemap/minecraft-client-*.jar`, `textures.json.gz`) and that the render finished (`rcon-cli "bluemap"` shows the render thread idle).
