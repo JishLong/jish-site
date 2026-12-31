@@ -4,6 +4,10 @@ Personal server for jish.site. Docker Compose runs a Caddy web server, a Velocit
 
 Read this before changing anything. The first full deploy is still being tested, so verify each step against the logs.
 
+## Never delete or regenerate the world
+
+Do not delete, reset, regenerate, or replace the world (`world`, `world_nether`, `world_the_end` in `minecraft_data`), and do not run `docker compose down -v`, unless the user explicitly asks for that in their own message. A seed change is not a reason to do it on its own. Ask first, and say what will be lost. Backups in `/home/jish/minecraft-backups` should be taken before any such step, even when the user says it is fine to lose data.
+
 ## Layout
 
 - `docker-compose.yml`: all services and pinned versions.

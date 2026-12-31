@@ -13,9 +13,38 @@
 }
 
 craft.jish.site {
-	root * /srv/craft
-	file_server
 	encode gzip zstd
+
+	# World backup manager, behind basic auth. The hash comes from BACKUP_ADMIN_HASH in .env.
+	@backups path /backups /backups/*
+	handle @backups {
+		basicauth {
+			admin {$BACKUP_ADMIN_HASH}
+		}
+		handle /backups {
+			redir /backups/ permanent
+		}
+		handle /backups/api/* {
+			uri strip_prefix /backups
+			reverse_proxy backup:8080
+		}
+		handle /backups/files/* {
+			uri strip_prefix /backups/files
+			root * /srv/backup-files
+			file_server
+		}
+		handle {
+			uri strip_prefix /backups
+			root * /srv/backups
+			file_server
+		}
+	}
+
+	handle {
+		root * /srv/craft
+		file_server
+	}
+
 	log {
 		output stdout
 	}

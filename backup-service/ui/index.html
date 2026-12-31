@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World backups</title>
+<style>
+  :root { --green:#2E8B2E; --brown:#7A4A21; --ink:#1d1d1b; --muted:#6b6b66; --line:#e4e1d8; --bg:#faf8f3; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:900px; margin:0 auto; padding:28px 18px 60px; }
+  h1 { font-size:24px; margin:0 0 4px; color:var(--brown); }
+  p.lead { margin:0 0 18px; color:var(--muted); }
+  .status { background:#fff; border:1px solid var(--line); border-left:4px solid var(--green); border-radius:6px; padding:10px 14px; margin-bottom:16px; font-size:14px; }
+  .status.error { border-left-color:#b33; }
+  .actions { display:flex; gap:10px; align-items:center; margin-bottom:14px; flex-wrap:wrap; }
+  button { font:inherit; padding:8px 14px; border-radius:6px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.primary { background:var(--green); border-color:var(--green); color:#fff; }
+  button.danger { color:#a22; }
+  button:disabled { opacity:.5; cursor:default; }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); font-size:14px; }
+  th { background:#f3f0e7; font-size:13px; color:var(--muted); }
+  td.num { text-align:right; white-space:nowrap; }
+  .tag { font-size:11px; padding:1px 6px; border-radius:4px; background:#e4e1d8; color:#333; }
+  .tag.manual { background:#f0dfc8; }
+  .empty { padding:18px; color:var(--muted); background:#fff; border:1px solid var(--line); border-radius:8px; }
+  a { color:var(--green); }
+</style>
+</head>
+<body>
+<main>
+  <h1>World backups</h1>
+  <p class="lead">Backups are taken while the server is running. Players stay connected.</p>
+
+  <div id="status" class="status">Loading…</div>
+
+  <div class="actions">
+    <button id="backup" class="primary">Back up now</button>
+    <button id="refresh">Refresh</button>
+  </div>
+
+  <div id="list"></div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+function fmtSize(bytes) {
+  if (bytes > 1e9) return (bytes / 1e9).toFixed(2) + " GB";
+  if (bytes > 1e6) return (bytes / 1e6).toFixed(1) + " MB";
+  return (bytes / 1e3).toFixed(0) + " KB";
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+}
+
+async function load() {
+  const res = await fetch("api/backups", { cache: "no-store" });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const data = await res.json();
+  renderStatus(data);
+  renderList(data.backups);
+  $("backup").disabled = data.status.running;
+}
+
+function renderStatus(data) {
+  const s = data.status;
+  const box = $("status");
+  box.className = "status" + (s.last_error ? " error" : "");
+  const parts = [];
+  parts.push(s.running ? "<strong>Backup running…</strong>" : "Idle");
+  if (s.last) parts.push("last: " + esc(s.last));
+  if (s.next_scheduled) parts.push("next scheduled: " + esc(s.next_scheduled.replace("T", " ")));
+  parts.push(`every ${data.interval_hours} h, keeping ${data.keep}`);
+  if (s.last_error) parts.push("<strong>error:</strong> " + esc(s.last_error));
+  box.innerHTML = parts.join(" · ");
+}
+
+function renderList(items) {
+  const el = $("list");
+  if (!items.length) {
+    el.innerHTML = '<div class="empty">No backups yet. Use "Back up now" to take the first one.</div>';
+    return;
+  }
+  const rows = items.map(b => {
+    const kind = b.name.endsWith("-manual.tar.gz") ? "manual" : "scheduled";
+    return `<tr>
+      <td>${esc(b.created.replace("T", " "))}</td>
+      <td><span class="tag ${kind}">${kind}</span></td>
+      <td class="num">${fmtSize(b.size)}</td>
+      <td class="num"><a href="files/${encodeURIComponent(b.name)}" download>Download</a></td>
+      <td class="num"><button class="danger" data-name="${esc(b.name)}">Delete</button></td>
+    </tr>`;
+  }).join("");
+  el.innerHTML = `<table>
+    <thead><tr><th>Created</th><th>Type</th><th>Size</th><th></th><th></th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+  el.querySelectorAll("button[data-name]").forEach(btn => {
+    btn.addEventListener("click", () => remove(btn.dataset.name));
+  });
+}
+
+async function startBackup() {
+  $("backup").disabled = true;
+  const res = await fetch("api/backups", { method: "POST" });
+  if (res.status === 409) alert("A backup is already running.");
+  else if (!res.ok) alert("Could not start the backup (HTTP " + res.status + ").");
+  setTimeout(load, 1500);
+}
+
+async function remove(name) {
+  if (!confirm(`Delete ${name}?\n\nThis cannot be undone.`)) return;
+  const res = await fetch("api/backups/" + encodeURIComponent(name), { method: "DELETE" });
+  if (!res.ok) alert("Delete failed (HTTP " + res.status + ").");
+  load();
+}
+
+$("backup").addEventListener("click", startBackup);
+$("refresh").addEventListener("click", () => load().catch(e => alert(e.message)));
+load().catch(e => { $("status").className = "status error"; $("status").textContent = "Could not load: " + e.message; });
+setInterval(() => load().catch(() => {}), 10000);
+</script>
+</body>
+</html>

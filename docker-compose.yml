@@ -3,6 +3,8 @@ services:
   web:
     image: caddy:2
     restart: unless-stopped
+    environment:
+      BACKUP_ADMIN_HASH: "${BACKUP_ADMIN_HASH}"
     ports:
       - "80:80"
       - "443:443"
@@ -10,6 +12,8 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./site:/srv/site:ro
       - ./craft:/srv/craft:ro
+      - ./backup-service/ui:/srv/backups:ro
+      - /home/jish/minecraft-backups:/srv/backup-files:ro
       - minecraft_data:/srv/minecraft:ro
       - caddy_data:/data
       - caddy_config:/config
@@ -58,11 +62,25 @@ services:
       MODRINTH_ALLOWED_VERSION_TYPE: "alpha"
       REPLACE_ENV_VARIABLES: "TRUE"
       FORWARD_SECRET: "${FORWARD_SECRET}"
+      RCON_PASSWORD: "${RCON_PASSWORD}"
     volumes:
       - ./backend/config:/config:ro
       - minecraft_data:/data
     stdin_open: true
     tty: true
+
+  # World backups. Takes live backups over RCON, every INTERVAL_HOURS, and serves the API for the
+  # backup page at craft.jish.site/backups/. Not published; Caddy is the only way in.
+  backup:
+    build: ./backup-service
+    restart: unless-stopped
+    environment:
+      RCON_PASSWORD: "${RCON_PASSWORD}"
+      INTERVAL_HOURS: "6"
+      KEEP_BACKUPS: "28"
+    volumes:
+      - minecraft_data:/data:ro
+      - /home/jish/minecraft-backups:/backups
 
   # Pi-hole: DNS and DHCP for the home LAN. Host networking so DHCP broadcasts reach devices.
   pihole:
