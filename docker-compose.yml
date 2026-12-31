@@ -73,7 +73,7 @@ services:
       FTLCONF_dns_listeningMode: "SINGLE"
       FTLCONF_dns_interface: "eno2"
       FTLCONF_dns_upstreams: "1.1.1.1;9.9.9.9"
-      FTLCONF_dns_hosts: "192.168.1.113 jish.site;192.168.1.113 www.jish.site"
+      FTLCONF_dns_hosts: "192.168.1.113 jish.site;192.168.1.113 www.jish.site;192.168.1.113 craft.jish.site"
       FTLCONF_dhcp_active: "true"
       FTLCONF_dhcp_start: "192.168.1.64"
       FTLCONF_dhcp_end: "192.168.1.253"
