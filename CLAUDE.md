@@ -15,6 +15,20 @@ Read this before changing anything. The first full deploy is still being tested,
 - `setup.sh`: first-run setup. Creates `.env`, starts the stack, waits for the Floodgate key, and copies it to the backend and Geyser. Note: the Fabric backend no longer runs Floodgate, so `setup.sh` may need updating before it is re-run.
 - `.env`: gitignored. Holds `FORWARD_SECRET`. Never commit it.
 
+## Home network (DNS and DHCP)
+
+The AT&T router no longer serves DHCP or DNS. Pi-hole on the server does both. The router still does routing, Wi-Fi, and port forwarding.
+
+- **Pi-hole** (`pihole/pihole:2026.12.0`) runs with `network_mode: host`, so its DHCP broadcasts reach the LAN. Its admin page is `http://192.168.1.113:8080/admin`. The admin password is `PIHOLE_PASSWORD` in `.env`.
+- **DHCP:** pool `192.168.1.64` to `192.168.1.253`, gateway `192.168.1.254`, mask `255.255.255.0`, 24 hour leases. The server has a fixed lease: MAC `04:d4:c4:de:1a:da` is `192.168.1.113` (`FTLCONF_dhcp_hosts`).
+- **DNS:** Pi-hole resolves `jish.site` and `www.jish.site` to `192.168.1.113` (`FTLCONF_dns_hosts`). Other names go upstream to `1.1.1.1` and `9.9.9.9`.
+- **Backup DNS:** `/etc/dnsmasq.d/02-backup-dns.conf` inside the Pi-hole volume hands out `192.168.1.113,1.1.1.1` as DNS. It only applies to new leases. It doesn't help if the server is down, since Pi-hole's DHCP is down too.
+- **Router IPv6 is off** (Home Network → IPv6: IPv6, DHCPv6, and Prefix Delegation all Off). With IPv6 on, iOS used the router's IPv6 DNS and bypassed Pi-hole.
+- **Pi-hole's DNS is `dns.listeningMode=SINGLE` on `eno2`.** The host's `systemd-resolved` stub listener is off (`/etc/systemd/resolved.conf.d/no-stub.conf`), and `/etc/resolv.conf` points at `/run/systemd/resolve/resolv.conf`. Before this change, the stub held port 53 and Pi-hole's dnsmasq failed with "Address in use." Backup of the old resolver config: `/root/resolver-backup-20261231-021900` on the server.
+- **Power:** sleep targets are masked, and the lid is set to be ignored (`/etc/systemd/logind.conf.d/no-lid-sleep.conf`). The BIOS "power on after AC loss" setting has to be set by hand.
+
+**Recovering from a Pi-hole or server outage:** turn the router's DHCP server back on (Home Network → Subnets & DHCP, range `192.168.1.64`–`.253`, 1 day lease). Turn Pi-hole's DHCP off first (set `FTLCONF_dhcp_active` to `"false"` in `docker-compose.yml`), so only one DHCP server runs. Then renew leases on devices by reconnecting Wi-Fi.
+
 ## Services
 
 - **web** (`caddy:2`): serves `site/` at `/`. Serves BlueMap's web files from the `minecraft_data` volume at `/map/`, plus the root paths BlueMap requests (`/assets/*`, `/lang/*`, `/maps/*`, `/tiles/*`, `/settings.json`).
@@ -72,6 +86,10 @@ Forward TCP 25565, UDP 19132 and TCP 19132 to the server.
 - **Floodgate on Fabric crashes on connect.** The Floodgate-Fabric 2.2.8 build failed when injecting into Netty on 26.4.1. The backend runs without it, which means Bedrock identity is not forwarded to the backend.
 - **Geyser on the backend clashes with the proxy.** Keep it out of the backend's `MODRINTH_PROJECTS`.
 - **Spawn protection:** it is set by `SPAWN_PROTECTION`, not a server command, so changing it needs a backend restart.
+- **Two DHCP servers on one LAN** give devices inconsistent DNS and can hand out the same address twice. Only one may run. Check that the AT&T DHCP is off before Pi-hole's DHCP is on.
+- **Pi-hole DNS "Address in use":** it means something else holds port 53 on the host. On this server that was `systemd-resolved`'s stub, now disabled.
+- **The router's loopback doesn't work for 443 or 25565.** Devices on the LAN can't reach `jish.site` or the Minecraft port through the public IP. Port 80 does loop back. Use Pi-hole's `jish.site` record (or the hosts file) for home devices, and `192.168.1.113:25565` for Minecraft.
+- **Pi-hole is not in this repo.** Its service is in the server's `docker-compose.yml` only, so the committed compose file doesn't match the server until it's merged.
 - **Bedrock won't connect without TCP 19132.** Geyser's signaling uses TCP.
 - **BlueMap commands:** on 5.31, the full-map command is `bluemap update world`. `bluemap render` is not a valid command. Run them with `docker compose exec backend rcon-cli "..."`.
 - **Blank or black BlueMap tiles:** check that the textures exist (`/data/bluemap/minecraft-client-*.jar`, `textures.json.gz`) and that the render finished (`rcon-cli "bluemap"` shows the render thread idle).
