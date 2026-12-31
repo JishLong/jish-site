@@ -45,7 +45,7 @@ services:
       VERSION: "26.4.1"
       MEMORY: "3G"
       ONLINE_MODE: "FALSE"          # Velocity handles authentication
-      SEED: "1223330021577446831"
+      SEED: "-110502764326465637"
       MODE: "creative"
       SPAWN_PROTECTION: "0"
       FORCE_GAMEMODE: "true"
