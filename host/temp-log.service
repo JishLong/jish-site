@@ -1,0 +1,11 @@
+[Unit]
+Description=Log temperatures to CSV
+After=multi-user.target
+
+[Service]
+ExecStart=/usr/local/sbin/temp-log.sh
+Restart=always
+User=jish
+
+[Install]
+WantedBy=multi-user.target
