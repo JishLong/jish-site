@@ -1,3 +1,4 @@
+ 
 services:
   web:
     image: caddy:2
@@ -32,31 +33,63 @@ services:
       - ./proxy/config/forwarding.secret:/server/forwarding.secret
       - proxy_data:/server
 
-  # Paper 26.4 backend. Not exposed to the internet; only the proxy reaches it.
+  # Fabric 26.4.1 backend (test environment). Not exposed; only the proxy reaches it.
   backend:
     image: itzg/minecraft-server
     restart: unless-stopped
     environment:
       EULA: "TRUE"
-      TYPE: "PAPER"
+      TYPE: "FABRIC"
       VERSION: "26.4.1"
       MEMORY: "3G"
       ONLINE_MODE: "FALSE"          # Velocity handles authentication
       SEED: "4847868326525982355"
       MODE: "creative"
+      SPAWN_PROTECTION: "0"
       FORCE_GAMEMODE: "true"
-      CFG_FORWARD_SECRET: "${FORWARD_SECRET}"
+      MODRINTH_PROJECTS: "fabric-api,viafabric,distanthorizons,viaversion,viabackwards,bluemap,fabricproxy-lite"
+      MODRINTH_DOWNLOAD_DEPENDENCIES: "required"
+      MODRINTH_ALLOWED_VERSION_TYPE: "alpha"
       REPLACE_ENV_VARIABLES: "TRUE"
       FORWARD_SECRET: "${FORWARD_SECRET}"
-      PLUGINS: "https://github.com/ViaVersion/ViaVersion/releases/download/5.13.2/ViaVersion-5.13.2.jar,https://github.com/ViaVersion/ViaBackwards/releases/download/5.13.2/ViaBackwards-5.13.2.jar,https://download.geysermc.org/v2/projects/floodgate/versions/2.2.5/builds/143/downloads/spigot,https://github.com/BlueMap-Minecraft/BlueMap/releases/download/v5.31/BlueMap-5.31-paper.jar"
     volumes:
       - ./backend/config:/config:ro
       - minecraft_data:/data
     stdin_open: true
     tty: true
 
+  # Pi-hole: DNS and DHCP for the home LAN. Host networking so DHCP broadcasts reach devices.
+  pihole:
+    image: pihole/pihole:2026.12.0
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    environment:
+      TZ: "America/New_York"
+      FTLCONF_webserver_api_password: "${PIHOLE_PASSWORD}"
+      FTLCONF_webserver_port: "8080"
+      FTLCONF_dns_listeningMode: "SINGLE"
+      FTLCONF_dns_interface: "eno2"
+      FTLCONF_dns_upstreams: "1.1.1.1;9.9.9.9"
+      FTLCONF_dns_hosts: "192.168.1.113 jish.site;192.168.1.113 www.jish.site"
+      FTLCONF_dhcp_active: "true"
+      FTLCONF_dhcp_start: "192.168.1.64"
+      FTLCONF_dhcp_end: "192.168.1.253"
+      FTLCONF_dhcp_router: "192.168.1.254"
+      FTLCONF_dhcp_netmask: "255.255.255.0"
+      FTLCONF_dhcp_leaseTime: "24h"
+      FTLCONF_dhcp_hosts: "04:d4:c4:de:1a:da,192.168.1.113,jish-server"
+    volumes:
+      - pihole_etc:/etc/pihole
+      - pihole_dnsmasq:/etc/dnsmasq.d
+
 volumes:
   caddy_data:
   caddy_config:
   minecraft_data:
   proxy_data:
+  pihole_etc:
+  pihole_dnsmasq:
+
