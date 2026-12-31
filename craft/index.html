@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>craft.jish.site</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+         font-family: system-ui, sans-serif; background: #1d3b1d; color: #fff; text-align: center; padding: 1rem; }
+  h1 { color: #2E8B2E; margin: 0 0 .5rem; font-size: 2.2rem; }
+  .sub { color: #7A4A21; background: #fff; display: inline-block; padding: .2rem .7rem; border-radius: 6px; font-weight: 600; }
+  #clock { font-size: clamp(2rem, 8vw, 4.5rem); font-variant-numeric: tabular-nums; margin: 1.5rem 0; }
+  .units span { display: inline-block; min-width: 4.5rem; margin: 0 .4rem; }
+  .units b { display: block; font-size: 2.2rem; }
+  .units small { opacity: .8; text-transform: uppercase; letter-spacing: .08em; font-size: .75rem; }
+  p.note { opacity: .75; font-size: .95rem; }
+</style>
+</head>
+<body>
+  <h1>6GWR S10 - PeteCraft</h1>
+  <div class="sub">Countdown to January 2, 2027 at 12:00 PM EST</div>
+  <div id="clock" class="units">
+    <span><b id="d">--</b><small>days</small></span>
+    <span><b id="h">--</b><small>hours</small></span>
+    <span><b id="m">--</b><small>minutes</small></span>
+    <span><b id="s">--</b><small>seconds</small></span>
+  </div>
+  <p class="note">Java and Bedrock: craft.jish.site</p>
+<script>
+  // January is Eastern Standard Time (UTC-5), so 12:00 PM EST is 17:00 UTC.
+  const target = Date.UTC(2027, 0, 2, 17, 0, 0);
+  const pad = n => String(n).padStart(2, '0');
+  function tick() {
+    const diff = target - Date.now();
+    if (diff <= 0) {
+      document.getElementById('clock').textContent = "It's time!";
+      clearInterval(timer);
+      return;
+    }
+    const s = Math.floor(diff / 1000);
+    document.getElementById('d').textContent = Math.floor(s / 86400);
+    document.getElementById('h').textContent = pad(Math.floor(s % 86400 / 3600));
+    document.getElementById('m').textContent = pad(Math.floor(s % 3600 / 60));
+    document.getElementById('s').textContent = pad(s % 60);
+  }
+  const timer = setInterval(tick, 1000);
+  tick();
+</script>
+</body>
+</html>

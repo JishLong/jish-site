@@ -12,6 +12,15 @@
 	}
 }
 
+craft.jish.site {
+	root * /srv/craft
+	file_server
+	encode gzip zstd
+	log {
+		output stdout
+	}
+}
+
 jish.site, www.jish.site {
 	redir /map /map/ permanent
 	handle_path /map/* {

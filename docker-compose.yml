@@ -9,6 +9,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./site:/srv/site:ro
+      - ./craft:/srv/craft:ro
       - minecraft_data:/srv/minecraft:ro
       - caddy_data:/data
       - caddy_config:/config
