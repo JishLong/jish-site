@@ -526,8 +526,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/backups":
             return self._raw(*backup_call("GET", "/api/backups"))
         if path.startswith("/api/backups/files/"):
-            if not is_admin(self._token()):
-                return self._send(401, {"error": "admin log in required"})
             return self._download(path[len("/api/backups/files/"):])
         if path == "/api/console":
             query = parse_qs(parts.query)

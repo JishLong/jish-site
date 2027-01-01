@@ -37,7 +37,7 @@
     </table>
     <div class="empty" id="empty" hidden>No backups yet.</div>
   </div>
-  <p class="visitor-note" id="visitor-note">Anyone can see the list. <a href="/login/">Log in as admin</a> to back up, pin, download, or delete.</p>
+  <p class="visitor-note" id="visitor-note">Anyone can see and download the backups. <a href="/login/">Log in as admin</a> to back up, pin, or delete.</p>
 </main>
 
 <script src="/assets/site.js"></script>
@@ -85,11 +85,12 @@
       const kind = b.name.includes("-manual") ? "manual" : "scheduled";
       const pinned = b.name.includes("-pinned");
       const name = encodeURIComponent(b.name);
-      const actions = admin
-        ? `<a class="btn small light" href="/api/backups/files/${name}" download>Download</a>
-           <button class="btn small light" data-pin="${esc(b.name)}" data-pinned="${pinned}">${pinned ? "Unpin" : "Pin"}</button>
+      const download = `<a class="btn small light" href="/api/backups/files/${name}" download>Download</a>`;
+      const adminActions = admin
+        ? `<button class="btn small light" data-pin="${esc(b.name)}" data-pinned="${pinned}">${pinned ? "Unpin" : "Pin"}</button>
            <button class="btn small danger" data-delete="${esc(b.name)}">Delete</button>`
         : "";
+      const actions = download + adminActions;
       return `<tr>
         <td>${esc(String(b.created).replace("T", " "))}</td>
         <td><span class="tag ${kind}">${kind}</span>${pinned ? ' <span class="tag pinned">pinned</span>' : ""}</td>
