@@ -517,6 +517,7 @@ def reload_bluemap():
     """Ask BlueMap to read its map configs again, so pin changes show on the map."""
     try:
         rcon_command("bluemap reload")
+        rcon_command("bluemap update world")  # BlueMap writes static markers when a map is saved
     except (OSError, ValueError) as err:
         log(f"could not reload BlueMap: {err}")
 
