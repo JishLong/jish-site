@@ -102,6 +102,34 @@ def end_session(token):
         sessions.pop(token, None)
 
 
+CTL_SOCKET = os.environ.get("CTL_SOCKET", "/run/craft-ctl/ctl.sock")
+
+
+def ctl_call(action):
+    """Ask the host helper to run one fixed action. Returns a dict with ok and output."""
+    import socket
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(200)
+            s.connect(CTL_SOCKET)
+            s.sendall((json.dumps({"action": action}) + "\n").encode())
+            reply = b""
+            while not reply.endswith(b"\n"):
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                reply += chunk
+        result = json.loads(reply.decode() or "{}")
+    except (OSError, ValueError) as err:
+        log(f"helper call {action} failed: {err}")
+        return {"ok": False, "output": "server control helper is not reachable"}
+    result.setdefault("ok", False)
+    if action == "status" and result.get("ok"):
+        state, _, health = result.get("output", "").partition("|")
+        return {"ok": True, "state": state or "unknown", "health": health or "none"}
+    return result
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, obj, extra_headers=()):
         body = json.dumps(obj).encode()
@@ -144,6 +172,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {**INFO, "server_time": datetime.datetime.now(datetime.timezone.utc).isoformat()})
         if path == "/api/session":
             return self._send(200, {"admin": is_admin(self._token()), "user": ADMIN_USER})
+        if path == "/api/server":
+            return self._send(200, ctl_call("status"))
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -170,6 +200,19 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/logout":
             end_session(self._token())
             return self._send(200, {"admin": False}, [self._cookie("", 0)])
+        if path.startswith("/api/server/"):
+            action = path[len("/api/server/"):]
+            if not is_admin(self._token()):
+                return self._send(401, {"error": "admin log in required"})
+            # Browsers won't send a JSON Content-Type cross-site without a preflight, which blocks forged form posts.
+            if "application/json" not in self.headers.get("Content-Type", ""):
+                return self._send(415, {"error": "expected application/json"})
+            if action not in ("start", "stop", "restart"):
+                return self._send(404, {"error": "unknown action"})
+            log(f"admin requested server {action} from {self._client_ip()}")
+            result = ctl_call(action)
+            code = 200 if result.get("ok") else 502
+            return self._send(code, result)
         self._send(404, {"error": "not found"})
 
     def log_message(self, fmt, *args):

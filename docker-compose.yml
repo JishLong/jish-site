@@ -81,6 +81,10 @@ services:
       SERVER_ADDRESS: "craft.jish.site"
       MINECRAFT_VERSION: "26.4.1"
       LOADER: "Fabric 0.20.1"
+      CTL_SOCKET: "/run/craft-ctl/ctl.sock"
+    # Only the host helper's socket directory is shared (craft-ctl.service). No Docker socket.
+    volumes:
+      - /run/craft-ctl:/run/craft-ctl
 
   # World backups. Takes live backups over RCON, every INTERVAL_HOURS, and serves the API for the
   # backup page at craft.jish.site/backups/. Not published; Caddy is the only way in.
