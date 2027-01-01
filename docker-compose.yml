@@ -90,6 +90,7 @@ services:
       - /home/jish/craft-ctl:/run/craft-ctl
       - /sys:/host/sys:ro
       - minecraft_data:/mc-data:ro
+      - /home/jish/minecraft-backups:/backup-files:ro
 
   # World backups. Takes live backups over RCON, every INTERVAL_HOURS, and serves the API for the
   # backup page at craft.jish.site/backups/. Not published; Caddy is the only way in.

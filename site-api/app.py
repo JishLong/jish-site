@@ -22,6 +22,8 @@ import struct
 import sys
 import threading
 import time
+import shutil
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -51,7 +53,9 @@ HWMON_GLOB = os.environ.get("HWMON_GLOB", "/host/sys/class/hwmon/hwmon*")
 CTL_SOCKET = os.environ.get("CTL_SOCKET", "/run/craft-ctl/ctl.sock")
 HEAP_MAX_MB = int(os.environ.get("MC_HEAP_MAX_MB", "8192"))  # must match the backend's MEMORY setting
 DATA_DIR = "/mc-data"  # the minecraft_data volume, read-only
-BACKUP_API = os.environ.get("BACKUP_API", "http://backup:8080/api/backups")
+BACKUP_API = os.environ.get("BACKUP_API", "http://backup:8080")  # the backup service, internal only
+BACKUP_FILES = os.environ.get("BACKUP_FILES", "/backup-files")  # the backups folder, read-only
+NAME_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$")
 
 sessions = {}  # token -> expiry (epoch seconds)
 failures = {}  # client ip -> list of failure timestamps
@@ -378,7 +382,7 @@ def data_disk():
 def backup_summary():
     """Latest backup and count, from the backup service. None if it is unreachable."""
     try:
-        with urllib.request.urlopen(BACKUP_API, timeout=3) as resp:
+        with urllib.request.urlopen(BACKUP_API + "/api/backups", timeout=3) as resp:
             items = json.loads(resp.read()).get("backups", [])
     except (OSError, ValueError):
         return None
@@ -388,6 +392,19 @@ def backup_summary():
         "latest": latest or None,
         "total_bytes": sum(i.get("size", 0) for i in items),
     }
+
+
+def backup_call(method, path, timeout=10):
+    """Call the backup service. Returns (status, body bytes)."""
+    req = urllib.request.Request(BACKUP_API + path, method=method, data=b"" if method == "POST" else None)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, resp.read()
+    except urllib.error.HTTPError as err:
+        return err.code, err.read()
+    except OSError as err:
+        log(f"backup service {method} {path} failed: {err}")
+        return 502, json.dumps({"error": "the backup service is not reachable"}).encode()
 
 
 def port_open(host, port):
@@ -462,6 +479,30 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("body too large")
         return json.loads(self.rfile.read(length) or b"{}")
 
+    def _raw(self, code, body):
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _download(self, name):
+        if not NAME_OK.match(name) or not name.endswith(".tar.gz"):
+            return self._send(400, {"error": "invalid backup name"})
+        target = os.path.join(BACKUP_FILES, name)
+        if not os.path.isfile(target):
+            return self._send(404, {"error": "no such backup"})
+        log(f"admin downloaded backup {name}")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/gzip")
+        self.send_header("Content-Length", str(os.path.getsize(target)))
+        self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        with open(target, "rb") as f:
+            shutil.copyfileobj(f, self.wfile)
+
     def _require_admin_json(self):
         """Return an error response tuple if the request isn't an admin JSON request, else None."""
         if not is_admin(self._token()):
@@ -482,6 +523,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, ctl_call("status"))
         if path == "/api/metrics":
             return self._send(200, metrics())
+        if path == "/api/backups":
+            return self._raw(*backup_call("GET", "/api/backups"))
+        if path.startswith("/api/backups/files/"):
+            if not is_admin(self._token()):
+                return self._send(401, {"error": "admin log in required"})
+            return self._download(path[len("/api/backups/files/"):])
         if path == "/api/console":
             query = parse_qs(parts.query)
             offset = query.get("offset", [None])[0]
@@ -527,6 +574,21 @@ class Handler(BaseHTTPRequestHandler):
             result = ctl_call(action)
             code = 200 if result.get("ok") else 502
             return self._send(code, result)
+        if path == "/api/backups":
+            denied = self._require_admin_json()
+            if denied:
+                return self._send(*denied)
+            log(f"admin started a backup from {self._client_ip()}")
+            return self._raw(*backup_call("POST", "/api/backups"))
+        match = re.fullmatch(r"/api/backups/([^/]+)/(pin|unpin)", path)
+        if match:
+            denied = self._require_admin_json()
+            if denied:
+                return self._send(*denied)
+            if not NAME_OK.match(match.group(1)):
+                return self._send(400, {"error": "invalid backup name"})
+            log(f"admin {match.group(2)} backup {match.group(1)}")
+            return self._raw(*backup_call("POST", path))
         if path == "/api/console":
             denied = self._require_admin_json()
             if denied:
@@ -546,6 +608,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(502, {"error": "the server is not accepting commands right now"})
             return self._send(200, {"output": output})
         self._send(404, {"error": "not found"})
+
+    def do_DELETE(self):
+        path = self.path.split("?")[0]
+        match = re.fullmatch(r"/api/backups/([^/]+)", path)
+        if not match:
+            return self._send(404, {"error": "not found"})
+        denied = self._require_admin_json()
+        if denied:
+            return self._send(*denied)
+        if not NAME_OK.match(match.group(1)):
+            return self._send(400, {"error": "invalid backup name"})
+        log(f"admin deleted backup {match.group(1)}")
+        return self._raw(*backup_call("DELETE", path))
 
     def log_message(self, fmt, *args):
         log("http " + (fmt % args))
