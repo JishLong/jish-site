@@ -95,6 +95,17 @@
   };
   let pending = null; // "start" | "stop" | "restart" while an action is running
   let lastState = null;
+  let currentKey = "unknown";
+
+  // Which buttons make sense for each state. Transitional states offer nothing, since they are already happening.
+  const ALLOWED = {
+    online: ["restart", "stop"],
+    starting: ["stop"],
+    restarting: [],
+    stopping: [],
+    offline: ["start"],
+    unknown: [],
+  };
 
   function stateKey(s) {
     if (!s || !s.ok) return "unknown";
@@ -111,6 +122,7 @@
     if (pending === "start" && key !== "online") key = "starting";
     if (pending === "restart" && key !== "online") key = "restarting";
     if (pending && (pending === "stop" ? key === "offline" : key === "online")) pending = null;
+    currentKey = key;
     const pill = $("state-pill");
     const [label, cls] = PILLS[key] || ["Unknown", "unknown"];
     pill.textContent = label;
@@ -121,7 +133,12 @@
 
   function setButtons() {
     const busy = !!pending;
-    ["btn-start", "btn-restart", "btn-stop"].forEach((id) => { $(id).disabled = busy; });
+    const allowed = ALLOWED[currentKey] || [];
+    [["btn-start", "start"], ["btn-restart", "restart"], ["btn-stop", "stop"]].forEach(([id, action]) => {
+      const el = $(id);
+      el.hidden = !allowed.includes(action);
+      el.disabled = busy;
+    });
   }
 
   async function pollState() {
@@ -159,11 +176,12 @@
     setBar("host-cpu-bar", h.cpu_percent);
     $("host-mem").textContent = (h.memory.used_mb / 1024).toFixed(1) + " / " + (h.memory.total_mb / 1024).toFixed(1) + " GB";
     setBar("host-mem-bar", h.memory.percent);
-    $("host-extra").textContent = "Load " + h.load.join(" · ") + " · up " + fmtUptime(h.uptime_seconds);
+    $("host-extra").textContent =
+      "Load " + h.load.join(" / ") + " (1, 5, 15 min; " + h.cpu_cores + " cores) · up " + fmtUptime(h.uptime_seconds);
 
     if (m.minecraft) {
       $("mc-cpu").textContent = m.minecraft.cpu_text;
-      $("mc-mem").textContent = m.minecraft.memory_text + " (" + m.minecraft.memory_percent_text + ")";
+      $("mc-mem").textContent = m.minecraft.memory_used_text + " used (Java heap max " + (m.minecraft.heap_max_mb / 1024) + " GB)";
       $("mc-note").textContent = "";
     } else {
       $("mc-cpu").textContent = "–";

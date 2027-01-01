@@ -83,6 +83,7 @@ services:
       LOADER: "Fabric 0.20.1"
       CTL_SOCKET: "/run/craft-ctl/ctl.sock"
       RCON_PASSWORD: "${RCON_PASSWORD}"
+      MC_HEAP_MAX_MB: "8192"
     # Read-only access to sensors (/host/sys) and the server log (/mc-data), plus the host helper's
     # socket directory (craft-ctl.service). No Docker socket.
     volumes:

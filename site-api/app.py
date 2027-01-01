@@ -48,6 +48,7 @@ RCON_PASSWORD = os.environ.get("RCON_PASSWORD", "")
 MC_LOG = os.environ.get("MC_LOG", "/mc-data/logs/latest.log")
 HWMON_GLOB = os.environ.get("HWMON_GLOB", "/host/sys/class/hwmon/hwmon*")
 CTL_SOCKET = os.environ.get("CTL_SOCKET", "/run/craft-ctl/ctl.sock")
+HEAP_MAX_MB = int(os.environ.get("MC_HEAP_MAX_MB", "8192"))  # must match the backend's MEMORY setting
 
 sessions = {}  # token -> expiry (epoch seconds)
 failures = {}  # client ip -> list of failure timestamps
@@ -286,7 +287,9 @@ def minecraft_stats():
         cpu, mem_usage, mem_percent = result["output"].split("|")
     except ValueError:
         return None
-    return {"cpu_text": cpu.strip(), "memory_text": mem_usage.strip(), "memory_percent_text": mem_percent.strip()}
+    # Docker reports the container's limit as the host's RAM (no mem_limit is set), so only the used part is used.
+    used = mem_usage.split("/")[0].strip()
+    return {"cpu_text": cpu.strip(), "memory_used_text": used, "heap_max_mb": HEAP_MAX_MB}
 
 
 def metrics():
@@ -297,6 +300,7 @@ def metrics():
             "cpu_percent": host_cpu_percent(),
             "memory": host_memory(),
             "load": load_average(),
+            "cpu_cores": os.cpu_count(),
             "uptime_seconds": host_uptime_seconds(),
         },
         "temperatures": temperatures(),
