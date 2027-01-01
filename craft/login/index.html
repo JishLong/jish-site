@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin log in · PeteCraft</title>
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body data-page="login">
+<header class="topbar"></header>
+
+<main>
+  <form class="form" id="login-form" autocomplete="on">
+    <h1 style="font-size:20px">Admin log in</h1>
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button type="submit">Log in</button>
+    <div class="error" id="error"></div>
+  </form>
+</main>
+
+<script src="/assets/site.js"></script>
+<script>
+document.addEventListener("site:ready", (e) => {
+  if (e.detail.admin) location.replace("/");
+});
+document.getElementById("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const error = document.getElementById("error");
+  error.textContent = "";
+  const res = await fetch("/api/login", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      username: document.getElementById("username").value,
+      password: document.getElementById("password").value,
+    }),
+  });
+  if (res.ok) { location.href = "/"; return; }
+  const data = await res.json().catch(() => ({}));
+  error.textContent = data.error || "Log in failed.";
+  document.getElementById("password").value = "";
+});
+</script>
+</body>
+</html>

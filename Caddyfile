@@ -38,6 +38,11 @@ craft.jish.site {
 		}
 	}
 
+	# Site API: server info and admin login.
+	handle /api/* {
+		reverse_proxy site:8081
+	}
+
 	handle {
 		root * /srv/craft
 		file_server

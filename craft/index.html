@@ -3,48 +3,67 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>craft.jish.site</title>
-<style>
-  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
-         font-family: system-ui, sans-serif; background: #1d3b1d; color: #fff; text-align: center; padding: 1rem; }
-  h1 { color: #2E8B2E; margin: 0 0 .5rem; font-size: 2.2rem; }
-  .sub { color: #7A4A21; background: #fff; display: inline-block; padding: .2rem .7rem; border-radius: 6px; font-weight: 600; }
-  #clock { font-size: clamp(2rem, 8vw, 4.5rem); font-variant-numeric: tabular-nums; margin: 1.5rem 0; }
-  .units span { display: inline-block; min-width: 4.5rem; margin: 0 .4rem; }
-  .units b { display: block; font-size: 2.2rem; }
-  .units small { opacity: .8; text-transform: uppercase; letter-spacing: .08em; font-size: .75rem; }
-  p.note { opacity: .75; font-size: .95rem; }
-</style>
+<title>PeteCraft · 6GWR S10</title>
+<link rel="stylesheet" href="/assets/site.css">
 </head>
-<body>
-  <h1>6GWR S10 - PeteCraft</h1>
-  <div class="sub">Countdown to January 2, 2027 at 12:00 PM EST</div>
-  <div id="clock" class="units">
-    <span><b id="d">--</b><small>days</small></span>
-    <span><b id="h">--</b><small>hours</small></span>
-    <span><b id="m">--</b><small>minutes</small></span>
-    <span><b id="s">--</b><small>seconds</small></span>
+<body data-page="home">
+<header class="topbar"></header>
+
+<main>
+  <section class="hero">
+    <p class="motd" id="motd">6GWR S10 - PeteCraft</p>
+    <p class="lead">Countdown to January 2, 2027, 12:00 PM EST</p>
+    <div class="countdown" id="countdown">
+      <div><span id="cd-days">--</span><small>days</small></div>
+      <div><span id="cd-hours">--</span><small>hours</small></div>
+      <div><span id="cd-mins">--</span><small>minutes</small></div>
+      <div><span id="cd-secs">--</span><small>seconds</small></div>
+    </div>
+    <p class="countdown-note" id="cd-note"></p>
+  </section>
+
+  <h2>Server</h2>
+  <div class="cards">
+    <div class="card"><h3>Server name</h3><div class="value" id="i-name">…</div></div>
+    <div class="card"><h3>Address</h3><div class="value"><code id="i-address">…</code></div></div>
+    <div class="card"><h3>Java edition</h3><div class="value">port <code id="i-java">…</code></div></div>
+    <div class="card"><h3>Bedrock edition</h3><div class="value">port <code id="i-bedrock">…</code></div></div>
+    <div class="card"><h3>Minecraft version</h3><div class="value" id="i-version">…</div></div>
+    <div class="card"><h3>Mod loader</h3><div class="value" id="i-loader">…</div></div>
   </div>
-  <p class="note">Java and Bedrock: craft.jish.site</p>
+</main>
+
+<footer>Java and Bedrock players both join at craft.jish.site.</footer>
+
+<script src="/assets/site.js"></script>
 <script>
-  // January is Eastern Standard Time (UTC-5), so 12:00 PM EST is 17:00 UTC.
-  const target = Date.UTC(2027, 0, 2, 17, 0, 0);
-  const pad = n => String(n).padStart(2, '0');
+(function () {
+  const target = new Date("2027-01-02T17:00:00Z"); // 12:00 PM EST
+  const $ = (id) => document.getElementById(id);
   function tick() {
-    const diff = target - Date.now();
-    if (diff <= 0) {
-      document.getElementById('clock').textContent = "It's time!";
-      clearInterval(timer);
-      return;
-    }
-    const s = Math.floor(diff / 1000);
-    document.getElementById('d').textContent = Math.floor(s / 86400);
-    document.getElementById('h').textContent = pad(Math.floor(s % 86400 / 3600));
-    document.getElementById('m').textContent = pad(Math.floor(s % 3600 / 60));
-    document.getElementById('s').textContent = pad(s % 60);
+    let diff = Math.max(0, target - Date.now());
+    const d = Math.floor(diff / 86400000); diff %= 86400000;
+    const h = Math.floor(diff / 3600000); diff %= 3600000;
+    const m = Math.floor(diff / 60000);
+    const s = Math.floor((diff % 60000) / 1000);
+    $("cd-days").textContent = d;
+    $("cd-hours").textContent = String(h).padStart(2, "0");
+    $("cd-mins").textContent = String(m).padStart(2, "0");
+    $("cd-secs").textContent = String(s).padStart(2, "0");
+    $("cd-note").textContent = target - Date.now() <= 0 ? "It's time!" : "";
   }
-  const timer = setInterval(tick, 1000);
-  tick();
+  tick(); setInterval(tick, 1000);
+
+  fetch("/api/info", { cache: "no-store" }).then(r => r.json()).then(info => {
+    $("motd").textContent = info.motd;
+    $("i-name").textContent = info.name;
+    $("i-address").textContent = info.address;
+    $("i-java").textContent = info.java_port;
+    $("i-bedrock").textContent = info.bedrock_port;
+    $("i-version").textContent = info.minecraft_version;
+    $("i-loader").textContent = info.loader;
+  }).catch(() => {});
+})();
 </script>
 </body>
 </html>

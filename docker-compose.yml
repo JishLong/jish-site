@@ -69,6 +69,19 @@ services:
     stdin_open: true
     tty: true
 
+  # Site API for craft.jish.site: server info and admin login. Reached only through Caddy.
+  site:
+    build: ./site-api
+    restart: unless-stopped
+    environment:
+      ADMIN_USERNAME: "admin"
+      ADMIN_PASSWORD_HASH: "${ADMIN_PASSWORD_HASH}"
+      SERVER_NAME: "PeteCraft"
+      SERVER_MOTD: "6GWR S10 - PeteCraft"
+      SERVER_ADDRESS: "craft.jish.site"
+      MINECRAFT_VERSION: "26.4.1"
+      LOADER: "Fabric 0.20.1"
+
   # World backups. Takes live backups over RCON, every INTERVAL_HOURS, and serves the API for the
   # backup page at craft.jish.site/backups/. Not published; Caddy is the only way in.
   backup:
