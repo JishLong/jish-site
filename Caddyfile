@@ -21,9 +21,7 @@ craft.jish.site {
 		basicauth {
 			admin {$BACKUP_ADMIN_HASH}
 		}
-		handle /backups {
-			redir /backups/ permanent
-		}
+		redir /backups /backups/ permanent
 		handle /backups/api/* {
 			uri strip_prefix /backups
 			reverse_proxy backup:8080
