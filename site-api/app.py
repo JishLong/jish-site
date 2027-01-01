@@ -25,7 +25,8 @@ import time
 import shutil
 import urllib.error
 import urllib.request
-import glob
+import csv
+import io
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -445,6 +446,106 @@ def metrics():
     }
 
 
+# ---- Map: live players and coordinate pins ----
+
+PINS_FILE = os.environ.get("PINS_FILE", "/site-data/pins.json")
+PIN_BACKUP_DIR = os.environ.get("PIN_BACKUP_DIR", "/site-data/pin-backups")
+PLAYERS_FILE = os.environ.get("PLAYERS_FILE", "/mc-data/bluemap/web/maps/world/live/players.json")
+PIN_BACKUP_KEEP = 30
+DIMENSIONS = {"overworld", "the_nether", "the_end"}
+PIN_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+pins_lock = threading.Lock()
+
+
+def load_pins():
+    try:
+        with open(PINS_FILE, encoding="utf-8") as f:
+            pins = json.load(f)
+        return pins if isinstance(pins, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def save_pins(pins):
+    """Write pins.json, and keep a snapshot for today (replaced on each change, last 30 days kept)."""
+    os.makedirs(os.path.dirname(PINS_FILE), exist_ok=True)
+    tmp = PINS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(pins, f, indent=1)
+    os.replace(tmp, PINS_FILE)
+    try:
+        os.makedirs(PIN_BACKUP_DIR, exist_ok=True)
+        today = datetime.date.today().isoformat()
+        shutil.copyfile(PINS_FILE, os.path.join(PIN_BACKUP_DIR, f"pins-{today}.json"))
+        snapshots = sorted(glob.glob(os.path.join(PIN_BACKUP_DIR, "pins-*.json")))
+        for old in snapshots[:-PIN_BACKUP_KEEP]:
+            os.remove(old)
+    except OSError as err:
+        log(f"pin backup failed: {err}")
+
+
+def clean_pin(data):
+    """Check a new pin from the admin form. Returns (pin, None) or (None, error message)."""
+    name = str(data.get("name", "")).strip()
+    note = str(data.get("note", "")).strip()
+    dimension = str(data.get("dimension", "overworld"))
+    if not 1 <= len(name) <= 60:
+        return None, "give the pin a name, up to 60 characters"
+    if len(note) > 200:
+        return None, "the note can be up to 200 characters"
+    if dimension not in DIMENSIONS:
+        return None, "choose overworld, nether or end"
+    try:
+        x, y, z = (int(data[k]) for k in ("x", "y", "z"))
+    except (KeyError, TypeError, ValueError):
+        return None, "coordinates must be whole numbers"
+    if not (-30000000 <= x <= 30000000 and -30000000 <= z <= 30000000 and -64 <= y <= 320):
+        return None, "those coordinates are out of range"
+    return {
+        "id": secrets.token_hex(16),
+        "name": name,
+        "x": x, "y": y, "z": z,
+        "dimension": dimension,
+        "note": note,
+        "created": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+    }, None
+
+
+def pins_csv():
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["name", "x", "y", "z", "dimension", "note", "created"])
+    for pin in load_pins():
+        row = [pin.get("name", ""), pin.get("x"), pin.get("y"), pin.get("z"),
+               pin.get("dimension", ""), pin.get("note", ""), pin.get("created", "")]
+        # Stop spreadsheet programs from running text that starts like a formula.
+        row = [("'" + v) if isinstance(v, str) and v[:1] in "=+-@" else v for v in row]
+        writer.writerow(row)
+    return out.getvalue().encode("utf-8")
+
+
+def live_players():
+    """Players on the map right now, from BlueMap's live file. Empty if the file is missing."""
+    try:
+        with open(PLAYERS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return []
+    entries = data.get("players", []) if isinstance(data, dict) else data
+    players = []
+    for p in entries if isinstance(entries, list) else []:
+        if not isinstance(p, dict):
+            continue
+        pos = p.get("position", p)
+        try:
+            x, y, z = (round(float(pos[k])) for k in ("x", "y", "z"))
+        except (KeyError, TypeError, ValueError):
+            x = y = z = None
+        players.append({"name": str(p.get("name", "?")), "x": x, "y": y, "z": z,
+                        "world": str(p.get("world", ""))})
+    return players
+
+
 # ---- Mods and datapacks (Server Info) ----
 
 MODS_DIR = os.environ.get("MODS_DIR", "/mc-data/mods")
@@ -686,6 +787,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, metrics())
         if path == "/api/contents":
             return self._send(200, contents_info())
+        if path == "/api/players":
+            return self._send(200, {"players": live_players()})
+        if path == "/api/pins":
+            return self._send(200, {"pins": load_pins()})
+        if path == "/api/pins.csv":
+            body = pins_csv()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="pins.csv"')
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path == "/api/backups":
             return self._raw(*backup_call("GET", "/api/backups"))
         if path.startswith("/api/backups/files/"):
@@ -735,6 +850,23 @@ class Handler(BaseHTTPRequestHandler):
             result = ctl_call(action)
             code = 200 if result.get("ok") else 502
             return self._send(code, result)
+        if path == "/api/pins":
+            denied = self._require_admin_json()
+            if denied:
+                return self._send(*denied)
+            try:
+                data = self._body_json()
+            except (ValueError, json.JSONDecodeError):
+                return self._send(400, {"error": "invalid request"})
+            pin, error = clean_pin(data)
+            if error:
+                return self._send(400, {"error": error})
+            with pins_lock:
+                pins = load_pins()
+                pins.append(pin)
+                save_pins(pins)
+            log(f"admin added pin {pin['name']!r} at {pin['x']} {pin['y']} {pin['z']}")
+            return self._send(201, pin)
         if path == "/api/backups":
             denied = self._require_admin_json()
             if denied:
@@ -772,6 +904,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         path = self.path.split("?")[0]
+        pin_match = re.fullmatch(r"/api/pins/([^/]+)", path)
+        if pin_match:
+            denied = self._require_admin_json()
+            if denied:
+                return self._send(*denied)
+            pin_id = pin_match.group(1)
+            if not PIN_ID_RE.match(pin_id):
+                return self._send(400, {"error": "invalid pin"})
+            with pins_lock:
+                pins = load_pins()
+                kept = [p for p in pins if p.get("id") != pin_id]
+                if len(kept) == len(pins):
+                    return self._send(404, {"error": "no such pin"})
+                save_pins(kept)
+            log(f"admin deleted pin {pin_id}")
+            return self._send(200, {"deleted": pin_id})
         match = re.fullmatch(r"/api/backups/([^/]+)", path)
         if not match:
             return self._send(404, {"error": "not found"})

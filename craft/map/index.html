@@ -3,16 +3,140 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Map · PeteCraft</title>
+<title>Map · PETECRAFT</title>
 <link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/map.css">
 </head>
 <body data-page="map">
 <header class="topbar"></header>
 <main>
-  <h1>Map</h1>
-  <p class="lead">The live map, players, and coordinates arrive in Phase 5.</p>
-  <div class="placeholder">Coming in Phase 5.</div>
+  <div class="page-head">
+    <h1>Map</h1>
+    <p>The live map, who is online, and the coordinates the admin has saved.</p>
+  </div>
+
+  <iframe class="map-frame" src="https://jish.site/map/" title="Live map of PETECRAFT" loading="lazy"></iframe>
+
+  <div class="map-grid">
+    <section class="panel-box">
+      <h2>ONLINE NOW</h2>
+      <ul class="players" id="players"><li><span>Loading…</span></li></ul>
+      <p class="muted" id="players-note"></p>
+    </section>
+
+    <section class="panel-box" style="grid-column: 1 / -1">
+      <h2>COORDINATE PINS</h2>
+
+      <form class="pin-form" id="pin-form" data-admin-only="block" autocomplete="off">
+        <label class="wide">Name<input name="name" maxlength="60" required placeholder="e.g. Diamond mine"></label>
+        <label>X<input name="x" type="number" step="1" required></label>
+        <label>Y<input name="y" type="number" step="1" required></label>
+        <label>Z<input name="z" type="number" step="1" required></label>
+        <label>Dimension
+          <select name="dimension">
+            <option value="overworld">Overworld</option>
+            <option value="the_nether">Nether</option>
+            <option value="the_end">End</option>
+          </select>
+        </label>
+        <label class="wide">Note (optional)<input name="note" maxlength="200" placeholder="What is here?"></label>
+        <div class="wide"><button type="submit" class="btn" id="pin-add">Add pin</button></div>
+        <div class="form-error wide" id="pin-error" role="alert"></div>
+      </form>
+
+      <table class="pin-table" id="pins" hidden>
+        <thead><tr><th>Name</th><th>Coordinates</th><th>Dimension</th><th>Note</th><th></th></tr></thead>
+        <tbody id="pins-body"></tbody>
+      </table>
+      <p class="muted" id="pins-empty" hidden>No pins yet.</p>
+
+      <div class="pin-actions">
+        <a class="btn light" href="/api/pins.csv" download>Download CSV</a>
+        <span class="muted">Opens in a spreadsheet. Anyone can download it.</span>
+      </div>
+    </section>
+  </div>
 </main>
+
 <script src="/assets/site.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const DIM = { overworld: "Overworld", the_nether: "Nether", the_end: "End" };
+  let admin = false;
+
+  async function loadPlayers() {
+    const r = await window.SITE.api("/players");
+    const list = $("players");
+    if (!r.ok) { list.innerHTML = "<li><span>Could not load players.</span></li>"; return; }
+    const players = r.data.players || [];
+    if (!players.length) {
+      list.innerHTML = "<li><span>Nobody is online.</span></li>";
+    } else {
+      list.innerHTML = players.map((p) => {
+        const where = p.x == null ? "" : `${p.x}, ${p.y}, ${p.z}`;
+        return `<li><span>${esc(p.name)}</span><span class="muted">${esc(where)}</span></li>`;
+      }).join("");
+    }
+    $("players-note").textContent = "Positions update about every few seconds, from the live map.";
+  }
+
+  async function loadPins() {
+    const r = await window.SITE.api("/pins");
+    if (!r.ok) return;
+    const pins = r.data.pins || [];
+    $("pins-empty").hidden = pins.length > 0;
+    $("pins").hidden = pins.length === 0;
+    $("pins-body").innerHTML = pins.map((p) => `
+      <tr>
+        <td>${esc(p.name)}</td>
+        <td>${p.x}, ${p.y}, ${p.z}</td>
+        <td>${esc(DIM[p.dimension] || p.dimension)}</td>
+        <td class="note">${esc(p.note)}</td>
+        <td class="actions">
+          <button class="btn small light" data-copy="${p.x} ${p.y} ${p.z}">Copy</button>
+          <button class="btn small danger" data-admin-only="inline-block" data-delete="${esc(p.id)}" data-name="${esc(p.name)}">Delete</button>
+        </td>
+      </tr>`).join("");
+    $("pins-body").querySelectorAll("[data-copy]").forEach((btn) =>
+      btn.addEventListener("click", () => navigator.clipboard && navigator.clipboard.writeText(btn.dataset.copy)));
+    $("pins-body").querySelectorAll("[data-delete]").forEach((btn) =>
+      btn.addEventListener("click", () => removePin(btn.dataset.delete, btn.dataset.name)));
+  }
+
+  $("pin-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const body = {
+      name: f.name.value, x: f.x.value, y: f.y.value, z: f.z.value,
+      dimension: f.dimension.value, note: f.note.value,
+    };
+    $("pin-error").textContent = "";
+    $("pin-add").disabled = true;
+    const r = await window.SITE.api("/pins", { method: "POST", body: JSON.stringify(body) });
+    $("pin-add").disabled = false;
+    if (!r.ok) { $("pin-error").textContent = (r.data && r.data.error) || "The pin was not saved."; return; }
+    f.reset();
+    loadPins();
+  });
+
+  async function removePin(id, name) {
+    if (!window.confirm("Delete the pin \u201c" + name + "\u201d?")) return;
+    const r = await window.SITE.api("/pins/" + encodeURIComponent(id), { method: "DELETE", body: "{}" });
+    if (!r.ok) window.alert("Could not delete the pin.");
+    loadPins();
+  }
+
+  document.addEventListener("site:ready", (e) => {
+    admin = e.detail.admin;
+    if (!admin) $("pin-form").style.display = "none";
+    loadPlayers();
+    loadPins();
+    setInterval(loadPlayers, 5000);
+    setInterval(loadPins, 30000);
+  });
+})();
+</script>
 </body>
 </html>
