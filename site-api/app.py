@@ -466,38 +466,59 @@ def load_pins():
         return []
 
 
-MARKERS_DIR = os.environ.get("MARKERS_DIR", "/mc-markers")  # BlueMap's maps/markers folder, read-write
-MARKER_FILES = {"overworld": "pins-overworld.conf", "the_nether": "pins-nether.conf", "the_end": "pins-end.conf"}
+MAPS_DIR = os.environ.get("MAPS_DIR", "/mc-maps")  # BlueMap's maps folder in the world-data volume, read-write
+MAP_CONFIGS = {"overworld": "world.conf", "the_nether": "world_the_nether.conf", "the_end": "world_the_end.conf"}
+MARKER_BEGIN = "# BEGIN site pins (written by craft.jish.site; the block is replaced on every change)"
+MARKER_END = "# END site pins"
+MARKER_BLOCK_RE = re.compile(re.escape(MARKER_BEGIN) + r".*?" + re.escape(MARKER_END) + r"\n?", re.S)
+
+
+def marker_block(pins, dimension):
+    lines = [
+        MARKER_BEGIN,
+        "marker-sets: {",
+        "  pins: {",
+        '    label: "Pins"',
+        "    toggleable: true",
+        "    default-hidden: false",
+        "    markers: {",
+    ]
+    for pin in pins:
+        if pin.get("dimension", "overworld") != dimension or not PIN_ID_RE.match(str(pin.get("id", ""))):
+            continue
+        lines += [
+            f'      "pin-{pin["id"]}": {{',
+            '        type: "poi"',
+            f'        position: {{ x: {int(pin["x"])}, y: {int(pin["y"])}, z: {int(pin["z"])} }}',
+            f'        label: {json.dumps(str(pin["name"]))}',
+            f'        detail: {json.dumps(str(pin.get("note", "")))}',
+            "      }",
+        ]
+    lines += ["    }", "  }", "}", MARKER_END]
+    return "\n".join(lines) + "\n"
 
 
 def write_marker_files(pins):
-    """Write one BlueMap marker file per map. Each one holds a marker-sets block with the pins in that dimension."""
-    for dimension, filename in MARKER_FILES.items():
-        lines = [
-            "marker-sets: {",
-            "  pins: {",
-            '    label: "Pins"',
-            "    toggleable: true",
-            "    default-hidden: false",
-            "    markers: {",
-        ]
-        for pin in pins:
-            if pin.get("dimension", "overworld") != dimension or not PIN_ID_RE.match(str(pin.get("id", ""))):
-                continue
-            lines += [
-                f'      "pin-{pin["id"]}": {{',
-                '        type: "poi"',
-                f'        position: {{ x: {int(pin["x"])}, y: {int(pin["y"])}, z: {int(pin["z"])} }}',
-                f'        label: {json.dumps(str(pin["name"]))}',
-                f'        detail: {json.dumps(str(pin.get("note", "")))}',
-                "      }",
-            ]
-        lines += ["    }", "  }", "}", ""]
-        target = os.path.join(MARKERS_DIR, filename)
+    """Put the pins into each map's config, replacing only the block the site wrote last time."""
+    for dimension, filename in MAP_CONFIGS.items():
+        target = os.path.join(MAPS_DIR, filename)
+        if not os.path.exists(target):
+            continue  # BlueMap has not created this map yet
+        with open(target, encoding="utf-8") as f:
+            text = MARKER_BLOCK_RE.sub("", f.read()).rstrip("\n")
+        text = text + "\n\n" + marker_block(pins, dimension)
         tmp = target + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines))
+            f.write(text)
         os.replace(tmp, target)
+
+
+def reload_bluemap():
+    """Ask BlueMap to read its map configs again, so pin changes show on the map."""
+    try:
+        rcon_command("bluemap reload")
+    except (OSError, ValueError) as err:
+        log(f"could not reload BlueMap: {err}")
 
 
 def save_pins(pins):
@@ -903,6 +924,7 @@ class Handler(BaseHTTPRequestHandler):
                 pins = load_pins()
                 pins.append(pin)
                 save_pins(pins)
+            reload_bluemap()
             log(f"admin added pin {pin['name']!r} at {pin['x']} {pin['y']} {pin['z']}")
             return self._send(201, pin)
         if path == "/api/backups":
@@ -956,6 +978,7 @@ class Handler(BaseHTTPRequestHandler):
                 if len(kept) == len(pins):
                     return self._send(404, {"error": "no such pin"})
                 save_pins(kept)
+            reload_bluemap()
             log(f"admin deleted pin {pin_id}")
             return self._send(200, {"deleted": pin_id})
         match = re.fullmatch(r"/api/backups/([^/]+)", path)

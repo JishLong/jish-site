@@ -92,12 +92,12 @@ services:
       - minecraft_data:/mc-data:ro
       - /home/jish/minecraft-backups:/backup-files:ro
       - /home/jish/site-data:/site-data  # coordinate pins and their daily backups
-      # Only BlueMap's marker folder inside the world-data volume, writable, so pins show on the map.
+      # Only BlueMap's maps folder inside the world-data volume, writable, so pins show on the map.
       - type: volume
         source: minecraft_data
-        target: /mc-markers
+        target: /mc-maps
         volume:
-          subpath: config/bluemap/maps/markers
+          subpath: config/bluemap/maps
 
   # World backups. Takes live backups over RCON, every INTERVAL_HOURS, and serves the API for the
   # backup page at craft.jish.site/backups/. Not published; Caddy is the only way in.
