@@ -25,6 +25,8 @@ import time
 import shutil
 import urllib.error
 import urllib.request
+import glob
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -443,6 +445,108 @@ def metrics():
     }
 
 
+# ---- Mods and datapacks (Server Info) ----
+
+MODS_DIR = os.environ.get("MODS_DIR", "/mc-data/mods")
+DATAPACKS_DIR = os.environ.get("DATAPACKS_DIR", "/mc-data/world/datapacks")
+SECTION_RE = re.compile(r"§.")
+CONTENT_KINDS = {
+    "recipe": "recipes", "recipes": "recipes",
+    "advancement": "advancements", "advancements": "advancements",
+    "function": "functions", "functions": "functions",
+    "loot_table": "loot tables", "loot_tables": "loot tables",
+}
+_contents_cache = {"at": 0.0, "data": None}
+
+
+def plain_text(component):
+    """A Minecraft text component (string, object or list) as plain text."""
+    if isinstance(component, str):
+        return SECTION_RE.sub("", component)
+    if isinstance(component, list):
+        return "".join(plain_text(c) for c in component)
+    if isinstance(component, dict):
+        return plain_text(component.get("text", "")) + "".join(plain_text(c) for c in component.get("extra", []))
+    return ""
+
+
+def read_mods():
+    mods = []
+    ids = {}
+    for path in sorted(glob.glob(os.path.join(MODS_DIR, "*.jar"))):
+        name = os.path.basename(path)
+        try:
+            with zipfile.ZipFile(path) as zf:
+                fm = json.loads(zf.read("fabric.mod.json").decode("utf-8", "replace"), strict=False)
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            mods.append({"file": name, "id": None, "name": name, "version": None, "description": "",
+                         "authors": [], "license": None, "duplicate": False, "unreadable": True})
+            continue
+        mod_id = fm.get("id")
+        ids[mod_id] = ids.get(mod_id, 0) + 1
+        authors = [a if isinstance(a, str) else a.get("name", "") for a in fm.get("authors", [])]
+        mods.append({
+            "file": name,
+            "id": mod_id,
+            "name": fm.get("name") or mod_id or name,
+            "version": fm.get("version"),
+            "description": fm.get("description", ""),
+            "authors": [a for a in authors if a],
+            "license": fm.get("license"),
+            "duplicate": False,
+            "unreadable": False,
+        })
+    for mod in mods:
+        mod["duplicate"] = bool(mod["id"]) and ids.get(mod["id"], 0) > 1
+    return mods
+
+
+def read_datapacks():
+    packs = []
+    for path in sorted(glob.glob(os.path.join(DATAPACKS_DIR, "*.zip"))):
+        name = os.path.basename(path)
+        try:
+            with zipfile.ZipFile(path) as zf:
+                mc = json.loads(zf.read("pack.mcmeta").decode("utf-8", "replace"), strict=False)
+                entries = zf.namelist()
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            packs.append({"file": name, "title": name, "description": "", "contents": {}, "unreadable": True})
+            continue
+        text = plain_text(mc.get("pack", {}).get("description", "")).strip()
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        title = lines[0] if lines else name
+        description = " ".join(ln for ln in lines[1:] if ln.lower() != "vanillatweaks.net")
+        names = {}
+        for entry in entries:
+            parts = entry.split("/")
+            if len(parts) < 4 or parts[0] != "data" or not entry.endswith((".json", ".mcfunction")):
+                continue
+            kind = CONTENT_KINDS.get(parts[2])
+            if kind:
+                stem = entry.rsplit(".", 1)[0]
+                names.setdefault(kind, []).append(stem.split("/", 3)[1] + ":" + stem.split("/", 3)[3])
+        contents = {
+            kind: {"count": len(items), "names": sorted(items)[:80]}
+            for kind, items in sorted(names.items())
+        }
+        packs.append({"file": name, "title": title, "description": description,
+                      "contents": contents, "unreadable": False})
+    return packs
+
+
+def contents_info():
+    """Mods and datapacks on the server. Cached for five minutes; reading every jar and zip is slow."""
+    if _contents_cache["data"] is not None and time.time() - _contents_cache["at"] < 300:
+        return _contents_cache["data"]
+    data = {
+        "mods": read_mods(),
+        "datapacks": read_datapacks(),
+        "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+    _contents_cache.update(at=time.time(), data=data)
+    return data
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, obj, extra_headers=()):
         body = json.dumps(obj).encode()
@@ -523,6 +627,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, ctl_call("status"))
         if path == "/api/metrics":
             return self._send(200, metrics())
+        if path == "/api/contents":
+            return self._send(200, contents_info())
         if path == "/api/backups":
             return self._raw(*backup_call("GET", "/api/backups"))
         if path.startswith("/api/backups/files/"):

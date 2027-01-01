@@ -3,16 +3,113 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Server Info · PeteCraft</title>
+<title>Server Info · PETECRAFT</title>
 <link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/info.css">
 </head>
 <body data-page="info">
 <header class="topbar"></header>
 <main>
-  <h1>Server Info</h1>
-  <p class="lead">Mods and datapacks with their in-game guides arrive in Phase 4.</p>
-  <div class="placeholder">Coming in Phase 4.</div>
+  <div class="page-head">
+    <h1>Server Info</h1>
+    <p>What is installed on the server. Open any entry to read more.</p>
+  </div>
+
+  <div id="warnings"></div>
+
+  <section class="info-section">
+    <h2 id="mods-heading">MODS</h2>
+    <div id="mods"><p class="info-intro">Loading…</p></div>
+  </section>
+
+  <section class="info-section">
+    <h2 id="packs-heading">DATAPACKS</h2>
+    <div id="packs"><p class="info-intro">Loading…</p></div>
+  </section>
 </main>
+
 <script src="/assets/site.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const KIND_LABEL = { recipes: "Recipes", advancements: "Advancements", functions: "Functions", "loot tables": "Loot tables" };
+
+  function renderMods(mods) {
+    $("mods-heading").textContent = "MODS (" + mods.length + ")";
+    if (!mods.length) { $("mods").innerHTML = '<p class="info-intro">No mods installed.</p>'; return; }
+    $("mods").innerHTML = mods.map((m) => `
+      <details class="item">
+        <summary>
+          <strong>${esc(m.name)}</strong>
+          <span class="version">${esc(m.version || "")}</span>
+          ${m.duplicate ? '<span class="tag warn">installed twice</span>' : ""}
+          ${m.unreadable ? '<span class="tag warn">could not read</span>' : ""}
+        </summary>
+        <div class="body">
+          ${m.description ? `<p class="summary">${esc(m.description)}</p>` : ""}
+          <div class="meta">
+            ${m.id ? "ID: " + esc(m.id) + " · " : ""}
+            ${m.authors && m.authors.length ? "By " + esc(m.authors.join(", ")) + " · " : ""}
+            ${m.license ? "License: " + esc(m.license) + " · " : ""}
+            File: ${esc(m.file)}
+          </div>
+        </div>
+      </details>`).join("");
+  }
+
+  function renderPacks(packs, wiki) {
+    $("packs-heading").textContent = "DATAPACKS (" + packs.length + ")";
+    if (!packs.length) { $("packs").innerHTML = '<p class="info-intro">No datapacks installed.</p>'; return; }
+    $("packs").innerHTML = packs.map((p) => {
+      const entry = wiki[p.title] || {};
+      const kinds = Object.keys(p.contents || {});
+      const counts = kinds.map((k) => p.contents[k].count + " " + (KIND_LABEL[k] || k).toLowerCase()).join(", ");
+      const sections = kinds.map((k) => {
+        const c = p.contents[k];
+        const more = c.count > c.names.length ? `<div class="more">…and ${c.count - c.names.length} more</div>` : "";
+        return `<h3>${esc(KIND_LABEL[k] || k)} (${c.count})</h3>
+          <ul class="names">${c.names.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>${more}`;
+      }).join("");
+      return `
+      <details class="item">
+        <summary>
+          <strong>${esc(p.title)}</strong>
+          <span class="version">${esc(counts)}</span>
+        </summary>
+        <div class="body">
+          ${entry.summary ? `<p class="summary">${esc(entry.summary)}</p>` : ""}
+          ${entry.notes ? `<p class="summary">${esc(entry.notes)}</p>` : ""}
+          ${p.description ? `<p class="meta">${esc(p.description)}</p>` : ""}
+          ${sections || '<p class="meta">No recipes, advancements, functions or loot tables found.</p>'}
+          <div class="meta" style="margin-top:8px">File: ${esc(p.file)}</div>
+        </div>
+      </details>`;
+    }).join("");
+  }
+
+  async function load() {
+    const [info, wikiRes] = await Promise.all([
+      window.SITE.api("/contents"),
+      fetch("/info/wiki.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+    ]);
+    if (!info.ok) {
+      $("mods").innerHTML = '<p class="info-intro">Could not load the list.</p>';
+      $("packs").innerHTML = "";
+      return;
+    }
+    const mods = info.data.mods || [];
+    const packs = info.data.datapacks || [];
+    const dupes = mods.filter((m) => m.duplicate);
+    $("warnings").innerHTML = dupes.length
+      ? `<div class="info-warn"><strong>Two copies of the same mod are installed:</strong> ${esc(dupes.map((m) => m.file).join(", "))}. Remove one of them.</div>`
+      : "";
+    renderMods(mods);
+    renderPacks(packs, wikiRes);
+  }
+
+  document.addEventListener("site:ready", load);
+})();
+</script>
 </body>
 </html>
