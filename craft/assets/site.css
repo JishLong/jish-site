@@ -115,7 +115,7 @@ h2 { font-size: 16px; margin: 30px 0 12px; color: var(--green-dark); }
   align-items: center;
   justify-content: center;
   padding: 50px 20px;
-  background: var(--brown-dark) url("/assets/img/peter-wide.jpg") center / cover no-repeat;
+  background: var(--brown-dark) url("/assets/img/peter.jpg") center 22% / cover no-repeat;
   overflow: hidden;
 }
 /* Glossy sheen over the photo: light across the top, shade toward the bottom */
@@ -280,8 +280,8 @@ footer {
 
 /* Wide screens: the figure stays on the right, the info panel on the left */
 @media (min-width: 861px) {
-  .hero { justify-content: flex-start; padding-left: 6vw; }
-  .hero-panel { max-width: 500px; }
+  .hero { justify-content: center; }
+  .hero-panel { max-width: 560px; }
 }
 
 /* Phones and narrow tablets: the full figure sits on top, the panel below it */
