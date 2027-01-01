@@ -22,6 +22,7 @@ import struct
 import sys
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -49,6 +50,8 @@ MC_LOG = os.environ.get("MC_LOG", "/mc-data/logs/latest.log")
 HWMON_GLOB = os.environ.get("HWMON_GLOB", "/host/sys/class/hwmon/hwmon*")
 CTL_SOCKET = os.environ.get("CTL_SOCKET", "/run/craft-ctl/ctl.sock")
 HEAP_MAX_MB = int(os.environ.get("MC_HEAP_MAX_MB", "8192"))  # must match the backend's MEMORY setting
+DATA_DIR = "/mc-data"  # the minecraft_data volume, read-only
+BACKUP_API = os.environ.get("BACKUP_API", "http://backup:8080/api/backups")
 
 sessions = {}  # token -> expiry (epoch seconds)
 failures = {}  # client ip -> list of failure timestamps
@@ -139,8 +142,16 @@ def ctl_call(action):
         return {"ok": False, "output": "server control helper is not reachable"}
     result.setdefault("ok", False)
     if action == "status" and result.get("ok"):
-        state, _, health = result.get("output", "").partition("|")
-        return {"ok": True, "state": state or "unknown", "health": health or "none"}
+        parts = result.get("output", "").split("|")
+        parts += [""] * (4 - len(parts))
+        state, health, started, restarts = parts[:4]
+        return {
+            "ok": True,
+            "state": state or "unknown",
+            "health": health or "none",
+            "started_at": started,
+            "restarts": int(restarts) if restarts.isdigit() else 0,
+        }
     return result
 
 
@@ -283,18 +294,117 @@ def minecraft_stats():
     result = ctl_call("stats")
     if not result.get("ok"):
         return None
-    try:
-        cpu, mem_usage, mem_percent = result["output"].split("|")
-    except ValueError:
+    parts = [p.strip() for p in result["output"].split("|")]
+    if len(parts) != 4:
         return None
+    cpu, mem_usage, _mem_percent, net_io = parts
     # Docker reports the container's limit as the host's RAM (no mem_limit is set), so only the used part is used.
     used = mem_usage.split("/")[0].strip()
-    return {"cpu_text": cpu.strip(), "memory_used_text": used, "heap_max_mb": HEAP_MAX_MB}
+    return {
+        "cpu_text": cpu,
+        "memory_used_text": used,
+        "heap_max_mb": HEAP_MAX_MB,
+        "network_text": net_io,  # received / sent since the container started
+    }
+
+
+PLAYERS_RE = re.compile(r"There are (\d+) of a max of (\d+) players online:?\s*(.*)")
+TICK_RE = re.compile(r"Average time per tick: ([\d.]+)ms")
+
+
+def players_and_tps():
+    """Players online and server tick speed, from the vanilla console commands."""
+    info = {"players_online": None, "players_max": None, "player_names": [], "tps": None, "mspt": None}
+    try:
+        m = PLAYERS_RE.search(rcon_command("list"))
+        if m:
+            info["players_online"] = int(m.group(1))
+            info["players_max"] = int(m.group(2))
+            info["player_names"] = [n.strip() for n in m.group(3).split(",") if n.strip()]
+    except (OSError, ValueError):
+        pass
+    try:
+        t = TICK_RE.search(rcon_command("tick query"))
+        if t:
+            mspt = float(t.group(1))  # milliseconds per tick; 50 ms is the full 20 TPS
+            info["mspt"] = round(mspt, 1)
+            info["tps"] = round(min(20.0, 1000 / mspt), 1) if mspt > 0 else 20.0
+    except (OSError, ValueError):
+        pass
+    return info
+
+
+def seconds_since(started):
+    """Seconds since a Docker StartedAt timestamp, or None if it can't be read."""
+    try:
+        text = re.sub(r"(\.\d{6})\d+", r"\1", started.replace("Z", "+00:00"))  # Docker gives nanoseconds
+        then = datetime.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return int((datetime.datetime.now(datetime.timezone.utc) - then).total_seconds())
+
+
+_world_cache = {"at": 0.0, "bytes": None}
+
+
+def world_size_bytes():
+    """Size of the world folder. Walking it is slow, so it is cached for ten minutes."""
+    if _world_cache["bytes"] is not None and time.time() - _world_cache["at"] < 600:
+        return _world_cache["bytes"]
+    total = 0
+    for root, _dirs, files in os.walk(os.path.join(DATA_DIR, "world")):
+        for name in files:
+            try:
+                total += os.path.getsize(os.path.join(root, name))
+            except OSError:
+                pass
+    _world_cache.update(at=time.time(), bytes=total)
+    return total
+
+
+def data_disk():
+    st = os.statvfs(DATA_DIR)
+    total = st.f_blocks * st.f_frsize
+    free = st.f_bavail * st.f_frsize
+    return {
+        "total_gb": round(total / 1e9, 1),
+        "free_gb": round(free / 1e9, 1),
+        "percent_used": round(100 * (total - free) / total, 1) if total else 0.0,
+    }
+
+
+def backup_summary():
+    """Latest backup and count, from the backup service. None if it is unreachable."""
+    try:
+        with urllib.request.urlopen(BACKUP_API, timeout=3) as resp:
+            items = json.loads(resp.read()).get("backups", [])
+    except (OSError, ValueError):
+        return None
+    latest = max((i.get("created", "") for i in items), default=None)
+    return {
+        "count": len(items),
+        "latest": latest or None,
+        "total_bytes": sum(i.get("size", 0) for i in items),
+    }
+
+
+def port_open(host, port):
+    try:
+        with socket.create_connection((host, port), timeout=2):
+            return True
+    except OSError:
+        return False
 
 
 def metrics():
     state = ctl_call("status")
     running = state.get("ok") and state.get("state") == "running"
+    mc = None
+    if running:
+        mc = minecraft_stats() or {}
+        mc.update(players_and_tps())
+        mc["uptime_seconds"] = seconds_since(state.get("started_at", ""))
+        mc["restarts"] = state.get("restarts", 0)
     return {
         "host": {
             "cpu_percent": host_cpu_percent(),
@@ -304,7 +414,12 @@ def metrics():
             "uptime_seconds": host_uptime_seconds(),
         },
         "temperatures": temperatures(),
-        "minecraft": minecraft_stats() if running else None,
+        "minecraft": mc,
+        "storage": {"data_disk": data_disk(), "backups": backup_summary(), "world_bytes": world_size_bytes()},
+        "connections": {
+            "java": port_open("proxy", 25565),
+            "bedrock_tcp": port_open("proxy", 19132),  # Geyser's TCP signaling; Bedrock traffic itself is UDP
+        },
         "sampled_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     }
 

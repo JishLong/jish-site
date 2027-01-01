@@ -29,12 +29,13 @@
   <div class="grid-2">
     <div class="panel">
       <h2>MINECRAFT SERVER</h2>
-      <div class="metric">
-        <div class="label"><span>CPU</span><span id="mc-cpu">–</span></div>
-      </div>
-      <div class="metric">
-        <div class="label"><span>Memory</span><span id="mc-mem">–</span></div>
-      </div>
+      <div class="metric"><div class="label"><span>Players online</span><span id="mc-players">–</span></div></div>
+      <div class="metric"><div class="label"><span>Tick speed</span><span id="mc-tps">–</span></div></div>
+      <div class="metric"><div class="label"><span>CPU</span><span id="mc-cpu">–</span></div></div>
+      <div class="metric"><div class="label"><span>Memory in use</span><span id="mc-mem">–</span></div></div>
+      <div class="metric"><div class="label"><span>Network received / sent</span><span id="mc-net">–</span></div></div>
+      <div class="metric"><div class="label"><span>Running for</span><span id="mc-uptime">–</span></div></div>
+      <p class="subtle" id="mc-names"></p>
       <p class="subtle" id="mc-note"></p>
     </div>
 
@@ -54,6 +55,24 @@
     <div class="panel">
       <h2>TEMPERATURES</h2>
       <ul class="temps" id="temps"><li>Waiting for sensors…</li></ul>
+    </div>
+
+    <div class="panel">
+      <h2>STORAGE</h2>
+      <div class="metric">
+        <div class="label"><span>Drive holding the world</span><span id="disk-text">–</span></div>
+        <div class="bar" id="disk-bar"><span style="width:0%"></span></div>
+      </div>
+      <div class="metric"><div class="label"><span>World size</span><span id="world-size">–</span></div></div>
+      <div class="metric"><div class="label"><span>Backups kept</span><span id="backup-text">–</span></div></div>
+      <div class="metric"><div class="label"><span>Last backup</span><span id="backup-latest">–</span></div></div>
+    </div>
+
+    <div class="panel">
+      <h2>CONNECTIONS</h2>
+      <div class="metric"><div class="label"><span>Java (port 25565)</span><span id="conn-java">–</span></div></div>
+      <div class="metric"><div class="label"><span>Bedrock (TCP 19132)</span><span id="conn-bedrock">–</span></div></div>
+      <p class="subtle">Checked from inside the server network. Shows that the proxy is listening, not that a player can sign in.</p>
     </div>
   </div>
 
@@ -84,6 +103,12 @@
     bar.firstElementChild.style.width = Math.min(100, Math.max(0, percent)) + "%";
   };
   const tempClass = (c) => (c >= 80 ? "hot" : c >= 65 ? "warn" : "");
+  const fmtBytes = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : (b / 1e6).toFixed(0) + " MB");
+  const setConn = (id, up) => {
+    const el = $(id);
+    el.textContent = up === undefined ? "–" : up ? "Listening" : "Not reachable";
+    el.style.color = up ? "var(--green)" : up === false ? "var(--danger)" : "";
+  };
 
   // ---- Server state ----
   const PILLS = {
@@ -179,15 +204,40 @@
     $("host-extra").textContent =
       "Load " + h.load.join(" / ") + " (1, 5, 15 min; " + h.cpu_cores + " cores) · up " + fmtUptime(h.uptime_seconds);
 
-    if (m.minecraft) {
-      $("mc-cpu").textContent = m.minecraft.cpu_text;
-      $("mc-mem").textContent = m.minecraft.memory_used_text + " used (Java heap max " + (m.minecraft.heap_max_mb / 1024) + " GB)";
+    const mc = m.minecraft;
+    const mcIds = ["mc-players", "mc-tps", "mc-cpu", "mc-mem", "mc-net", "mc-uptime", "mc-names"];
+    if (mc) {
+      $("mc-players").textContent = mc.players_online === null ? "–" : mc.players_online + " of " + mc.players_max;
+      $("mc-names").textContent = mc.player_names && mc.player_names.length ? "Online: " + mc.player_names.join(", ") : "";
+      $("mc-tps").textContent = mc.tps === null ? "–" : mc.tps.toFixed(1) + " TPS (" + mc.mspt + " ms per tick)";
+      $("mc-cpu").textContent = mc.cpu_text;
+      $("mc-mem").textContent = mc.memory_used_text + " (Java heap max " + (mc.heap_max_mb / 1024) + " GB)";
+      $("mc-net").textContent = mc.network_text;
+      $("mc-uptime").textContent =
+        (mc.uptime_seconds === null ? "–" : fmtUptime(mc.uptime_seconds)) + " · restarts: " + mc.restarts;
       $("mc-note").textContent = "";
     } else {
-      $("mc-cpu").textContent = "–";
-      $("mc-mem").textContent = "–";
+      mcIds.forEach((id) => { $(id).textContent = id === "mc-names" ? "" : "–"; });
       $("mc-note").textContent = "The server is not running.";
     }
+
+    const st = m.storage || {};
+    if (st.data_disk) {
+      $("disk-text").textContent = st.data_disk.free_gb + " GB free of " + st.data_disk.total_gb + " GB";
+      setBar("disk-bar", st.data_disk.percent_used);
+    }
+    $("world-size").textContent = st.world_bytes == null ? "–" : fmtBytes(st.world_bytes);
+    if (st.backups) {
+      $("backup-text").textContent = st.backups.count + " (" + fmtBytes(st.backups.total_bytes) + ")";
+      $("backup-latest").textContent = st.backups.latest ? new Date(st.backups.latest).toLocaleString() : "none yet";
+    } else {
+      $("backup-text").textContent = "backup service unreachable";
+      $("backup-latest").textContent = "–";
+    }
+
+    const conn = m.connections || {};
+    setConn("conn-java", conn.java);
+    setConn("conn-bedrock", conn.bedrock_tcp);
 
     const list = $("temps");
     list.textContent = "";

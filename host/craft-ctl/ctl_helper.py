@@ -24,13 +24,13 @@ ACTIONS = {
     "restart": ["docker", "restart", "-t", STOP_GRACE, CONTAINER],
     "status": [
         "docker", "inspect", "-f",
-        "{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}",
+        "{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}|{{.State.StartedAt}}|{{.RestartCount}}",
         CONTAINER,
     ],
     # One sample of CPU and memory for the backend container (read-only).
     "stats": [
         "docker", "stats", "--no-stream", "--format",
-        "{{.CPUPerc}}|{{.MemUsage}}|{{.MemPerc}}",
+        "{{.CPUPerc}}|{{.MemUsage}}|{{.MemPerc}}|{{.NetIO}}",
         CONTAINER,
     ],
 }
