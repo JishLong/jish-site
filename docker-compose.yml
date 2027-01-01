@@ -86,7 +86,7 @@ services:
     # Read-only access to sensors (/host/sys) and the server log (/mc-data), plus the host helper's
     # socket directory (craft-ctl.service). No Docker socket.
     volumes:
-      - /run/craft-ctl:/run/craft-ctl
+      - /home/jish/craft-ctl:/run/craft-ctl
       - /sys:/host/sys:ro
       - minecraft_data:/mc-data:ro
 
