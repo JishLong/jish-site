@@ -115,23 +115,17 @@ h2 { font-size: 16px; margin: 30px 0 12px; color: var(--green-dark); }
   align-items: center;
   justify-content: center;
   padding: 50px 20px;
-  background: linear-gradient(160deg, #5a3416 0%, #2f5a26 100%);
+  background: var(--brown-dark) url("/assets/img/peter-wide.jpg") center / cover no-repeat;
   overflow: hidden;
 }
+/* Glossy sheen over the photo: light across the top, shade toward the bottom */
 .hero::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(20, 30, 12, 0.15), rgba(20, 30, 12, 0.55));
-}
-/* The full figure, never cropped: its full height always fits the hero */
-.hero-art {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  height: 100%;
-  width: auto;
-  display: block;
+  background:
+    linear-gradient(172deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 34%),
+    linear-gradient(0deg, rgba(20, 30, 12, 0.35), rgba(20, 30, 12, 0) 60%);
   pointer-events: none;
 }
 .hero-panel {
@@ -292,12 +286,22 @@ footer {
 
 /* Phones and narrow tablets: the full figure sits on top, the panel below it */
 @media (max-width: 860px) {
-  .hero { display: flex; flex-direction: column; justify-content: flex-start; min-height: auto; padding: 0 0 36px; }
-  .hero::before { display: none; }
-  .hero-art { position: relative; order: -1; width: 100%; height: auto; }
-  .hero-panel { margin: -70px 14px 0; max-width: none; padding: 28px 18px 24px; }
-  .ip .addr { font-size: 16px; }
-  .countdown div { min-width: 70px; }
+  /* Panel sits at the bottom so Peter's face stays visible above it */
+  .hero { align-items: flex-end; padding: 0 12px 14px; min-height: calc(100vh - 64px); min-height: calc(100svh - 64px); }
+  .hero-panel { max-width: none; padding: 16px 14px 16px; border-radius: 18px; }
+  .logo { font-size: 30px; line-height: 1.2; letter-spacing: 1px; }
+  .motd { margin-top: 8px; font-size: 11px; }
+  .ip { margin-top: 12px; padding: 10px 16px 8px; border-bottom-width: 4px; }
+  .ip .addr { font-size: 15px; }
+  .ip .hint { font-size: 9px; }
+  .chips { margin-top: 10px; gap: 6px; }
+  .chip { font-size: 9px; padding: 5px 8px; }
+  .countdown-title { margin-top: 12px; font-size: 9px; }
+  .countdown { margin-top: 10px; gap: 6px; }
+  .countdown div { min-width: 60px; padding: 8px 4px 7px; }
+  .countdown span { font-size: 16px; }
+  .countdown small { font-size: 8px; margin-top: 4px; }
+  .countdown-note { display: none; }
 }
 
 /* Banner on phones: brand and admin button on one row, links scroll sideways below */
