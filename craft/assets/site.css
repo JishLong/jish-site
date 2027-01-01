@@ -75,6 +75,17 @@ code { font-family: var(--pixel); font-size: 13px; }
 }
 .topbar nav a:hover { background: rgba(255, 255, 255, 0.12); }
 .topbar nav a.active { background: var(--green); color: var(--white); }
+.menu-btn {
+  display: none;
+  font: inherit;
+  font-size: 12px;
+  color: #f4ead9;
+  background: transparent;
+  border: 2px solid #f4ead9;
+  border-radius: 10px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
 .topbar #auth-btn {
   font: inherit;
   font-size: 12px;
@@ -104,16 +115,8 @@ h2 { font-size: 16px; margin: 30px 0 12px; color: var(--green-dark); }
   align-items: center;
   justify-content: center;
   padding: 50px 20px;
-  background: var(--brown-dark);
+  background: linear-gradient(160deg, #5a3416 0%, #2f5a26 100%);
   overflow: hidden;
-}
-/* Blurred, dimmed copy of the art fills the sides and gaps */
-.hero-bg {
-  position: absolute;
-  inset: -30px;
-  background: url("/assets/img/peter.jpg") center / cover no-repeat;
-  filter: blur(22px) saturate(1.1);
-  opacity: 0.55;
 }
 .hero::before {
   content: "";
@@ -303,18 +306,23 @@ footer {
 
 /* Banner on phones: brand and admin button on one row, links scroll sideways below */
 @media (max-width: 760px) {
-  .topbar .inner { flex-wrap: wrap; gap: 8px 10px; padding: 10px 14px; }
-  .brand { order: 1; font-size: 14px; }
-  .topbar #auth-btn { order: 2; padding: 7px 12px; }
+  .topbar .inner { flex-wrap: nowrap; gap: 10px; padding: 10px 14px; }
+  .brand { font-size: 14px; }
+  .topbar #auth-btn { order: 1; padding: 7px 10px; font-size: 11px; }
+  .menu-btn { display: inline-block; order: 2; }
   .topbar nav {
-    order: 3;
-    width: 100%;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding-bottom: 2px;
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 14px 14px;
+    background: var(--brown-dark);
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
   }
-  .topbar nav::-webkit-scrollbar { display: none; }
-  .topbar nav a { white-space: nowrap; padding: 6px 10px; font-size: 11px; }
+  .topbar.open nav { display: flex; }
+  .topbar nav a { padding: 12px 14px; font-size: 12px; }
   main { padding: 22px 14px 50px; }
 }

@@ -30,9 +30,16 @@
     header.innerHTML = `
       <div class="inner">
         <a class="brand" href="/">PETECRAFT</a>
-        <nav>${links}</nav>
+        <nav id="site-nav">${links}</nav>
         <button id="auth-btn" type="button"></button>
+        <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
       </div>`;
+    const menu = header.querySelector(".menu-btn");
+    menu.addEventListener("click", () => {
+      const open = header.classList.toggle("open");
+      menu.setAttribute("aria-expanded", String(open));
+      menu.textContent = open ? "Close" : "Menu";
+    });
     const btn = document.getElementById("auth-btn");
     btn.textContent = admin ? "Log out" : "Admin log in";
     btn.addEventListener("click", async () => {
