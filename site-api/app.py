@@ -295,9 +295,11 @@ def minecraft_stats():
     if not result.get("ok"):
         return None
     parts = [p.strip() for p in result["output"].split("|")]
-    if len(parts) != 4:
+    if len(parts) < 3:
         return None
-    cpu, mem_usage, _mem_percent, net_io = parts
+    # An older helper sends three fields and no network figure; keep the rest working until it is restarted.
+    cpu, mem_usage = parts[0], parts[1]
+    net_io = parts[3] if len(parts) > 3 else None
     # Docker reports the container's limit as the host's RAM (no mem_limit is set), so only the used part is used.
     used = mem_usage.split("/")[0].strip()
     return {

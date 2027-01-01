@@ -207,14 +207,16 @@
     const mc = m.minecraft;
     const mcIds = ["mc-players", "mc-tps", "mc-cpu", "mc-mem", "mc-net", "mc-uptime", "mc-names"];
     if (mc) {
-      $("mc-players").textContent = mc.players_online === null ? "–" : mc.players_online + " of " + mc.players_max;
+      const dash = (v) => (v === null || v === undefined || v === "" ? "–" : v);
+      $("mc-players").textContent = mc.players_online == null ? "–" : mc.players_online + " of " + mc.players_max;
       $("mc-names").textContent = mc.player_names && mc.player_names.length ? "Online: " + mc.player_names.join(", ") : "";
-      $("mc-tps").textContent = mc.tps === null ? "–" : mc.tps.toFixed(1) + " TPS (" + mc.mspt + " ms per tick)";
-      $("mc-cpu").textContent = mc.cpu_text;
-      $("mc-mem").textContent = mc.memory_used_text + " (Java heap max " + (mc.heap_max_mb / 1024) + " GB)";
-      $("mc-net").textContent = mc.network_text;
+      $("mc-tps").textContent = mc.tps == null ? "–" : mc.tps.toFixed(1) + " TPS (" + mc.mspt + " ms per tick)";
+      $("mc-cpu").textContent = dash(mc.cpu_text);
+      $("mc-mem").textContent = mc.memory_used_text
+        ? mc.memory_used_text + " (Java heap max " + (mc.heap_max_mb / 1024) + " GB)" : "–";
+      $("mc-net").textContent = dash(mc.network_text);
       $("mc-uptime").textContent =
-        (mc.uptime_seconds === null ? "–" : fmtUptime(mc.uptime_seconds)) + " · restarts: " + mc.restarts;
+        (mc.uptime_seconds == null ? "–" : fmtUptime(mc.uptime_seconds)) + " · restarts: " + dash(mc.restarts);
       $("mc-note").textContent = "";
     } else {
       mcIds.forEach((id) => { $(id).textContent = id === "mc-names" ? "" : "–"; });
