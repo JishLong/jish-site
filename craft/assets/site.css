@@ -104,14 +104,31 @@ h2 { font-size: 16px; margin: 30px 0 12px; color: var(--green-dark); }
   align-items: center;
   justify-content: center;
   padding: 50px 20px;
-  background: var(--brown-dark) url("/assets/img/peter.jpg") center 20% / cover no-repeat;
+  background: var(--brown-dark);
   overflow: hidden;
+}
+/* Blurred, dimmed copy of the art fills the sides and gaps */
+.hero-bg {
+  position: absolute;
+  inset: -30px;
+  background: url("/assets/img/peter.jpg") center / cover no-repeat;
+  filter: blur(22px) saturate(1.1);
+  opacity: 0.55;
 }
 .hero::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(20, 30, 12, 0.25), rgba(20, 30, 12, 0.6));
+  background: linear-gradient(180deg, rgba(20, 30, 12, 0.15), rgba(20, 30, 12, 0.55));
+}
+/* The full figure, never cropped: its full height always fits the hero */
+.hero-art {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  background: url("/assets/img/peter.jpg") right bottom / auto 100% no-repeat;
 }
 .hero-panel {
   position: relative;
@@ -263,11 +280,41 @@ footer {
   font-size: 11px;
 }
 
-@media (max-width: 640px) {
-  .topbar .inner { gap: 10px; padding: 10px 14px; }
-  .brand { font-size: 14px; }
-  .topbar nav a { padding: 6px 8px; font-size: 11px; }
-  .hero-panel { padding: 26px 16px 22px; }
+/* Wide screens: the figure stays on the right, the info panel on the left */
+@media (min-width: 861px) {
+  .hero { justify-content: flex-start; padding-left: 6vw; }
+  .hero-panel { max-width: 500px; }
+}
+
+/* Phones and narrow tablets: the full figure sits on top, the panel below it */
+@media (max-width: 860px) {
+  .hero { display: block; min-height: auto; padding: 0 0 36px; }
+  .hero-art {
+    top: 0;
+    bottom: auto;
+    height: 60vh;
+    background-size: auto 100%;
+    background-position: center top;
+  }
+  .hero-panel { margin: 52vh 14px 0; max-width: none; padding: 28px 18px 24px; }
   .ip .addr { font-size: 16px; }
   .countdown div { min-width: 70px; }
+}
+
+/* Banner on phones: brand and admin button on one row, links scroll sideways below */
+@media (max-width: 760px) {
+  .topbar .inner { flex-wrap: wrap; gap: 8px 10px; padding: 10px 14px; }
+  .brand { order: 1; font-size: 14px; }
+  .topbar #auth-btn { order: 2; padding: 7px 12px; }
+  .topbar nav {
+    order: 3;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .topbar nav::-webkit-scrollbar { display: none; }
+  .topbar nav a { white-space: nowrap; padding: 6px 10px; font-size: 11px; }
+  main { padding: 22px 14px 50px; }
 }
