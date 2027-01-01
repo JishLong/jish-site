@@ -34,6 +34,16 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const KIND_LABEL = { recipes: "Recipes", advancements: "Advancements", functions: "Functions", "loot tables": "Loot tables" };
+  let links = {};
+
+  // A "where to find it" link for an entry, from craft/info/links.json.
+  function linkHtml(file) {
+    const l = links[file];
+    if (!l || !l.url) return "";
+    const label = l.url.includes("modrinth.com") ? "View on Modrinth"
+      : l.url.includes("vanillatweaks.net") ? "View on Vanilla Tweaks" : "View project page";
+    return `<p class="summary"><a href="${esc(l.url)}" target="_blank" rel="noopener">${label} ↗</a></p>`;
+  }
 
   function renderMods(mods) {
     $("mods-heading").textContent = "MODS (" + mods.length + ")";
@@ -47,6 +57,7 @@
           ${m.unreadable ? '<span class="tag warn">could not read</span>' : ""}
         </summary>
         <div class="body">
+          ${linkHtml(m.file)}
           ${m.description ? `<p class="summary">${esc(m.description)}</p>` : ""}
           <div class="meta">
             ${m.id ? "ID: " + esc(m.id) + " · " : ""}
@@ -78,6 +89,7 @@
           <span class="version">${esc(counts)}</span>
         </summary>
         <div class="body">
+          ${linkHtml(p.file)}
           ${entry.summary ? `<p class="summary">${esc(entry.summary)}</p>` : ""}
           ${entry.notes ? `<p class="summary">${esc(entry.notes)}</p>` : ""}
           ${p.description ? `<p class="meta">${esc(p.description)}</p>` : ""}
@@ -89,10 +101,13 @@
   }
 
   async function load() {
-    const [info, wikiRes] = await Promise.all([
+    const getJson = (url) => fetch(url, { cache: "no-store" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    const [info, wikiRes, linkRes] = await Promise.all([
       window.SITE.api("/contents"),
-      fetch("/info/wiki.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+      getJson("/info/wiki.json"),
+      getJson("/info/links.json"),
     ]);
+    links = linkRes;
     if (!info.ok) {
       $("mods").innerHTML = '<p class="info-intro">Could not load the list.</p>';
       $("packs").innerHTML = "";
