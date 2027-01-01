@@ -3,37 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PeteCraft · 6GWR S10</title>
+<title>PETECRAFT · 6GWR S10</title>
 <link rel="stylesheet" href="/assets/site.css">
 </head>
 <body data-page="home">
 <header class="topbar"></header>
 
-<main>
+<main style="padding:0;max-width:none">
   <section class="hero">
-    <p class="motd" id="motd">6GWR S10 - PeteCraft</p>
-    <p class="lead">Countdown to January 2, 2027, 12:00 PM EST</p>
-    <div class="countdown" id="countdown">
-      <div><span id="cd-days">--</span><small>days</small></div>
-      <div><span id="cd-hours">--</span><small>hours</small></div>
-      <div><span id="cd-mins">--</span><small>minutes</small></div>
-      <div><span id="cd-secs">--</span><small>seconds</small></div>
+    <div class="hero-panel">
+      <h1 class="logo" id="logo">PETECRAFT</h1>
+      <p class="motd" id="motd">6GWR S10 - PeteCraft</p>
+
+      <button class="ip" id="ip-btn" type="button" aria-label="Copy server address">
+        <span class="addr" id="i-address">craft.jish.site</span>
+        <span class="hint" id="ip-hint">click to copy</span>
+      </button>
+
+      <div class="chips">
+        <span class="chip">Java port <span id="i-java">25565</span></span>
+        <span class="chip">Bedrock port <span id="i-bedrock">19132</span></span>
+        <span class="chip">Minecraft <span id="i-version">26.4.1</span></span>
+      </div>
+
+      <p class="countdown-title">Countdown to January 2, 12:00 PM EST</p>
+      <div class="countdown" id="countdown">
+        <div><span id="cd-days">--</span><small>days</small></div>
+        <div><span id="cd-hours">--</span><small>hours</small></div>
+        <div><span id="cd-mins">--</span><small>minutes</small></div>
+        <div><span id="cd-secs">--</span><small>seconds</small></div>
+      </div>
+      <p class="countdown-note" id="cd-note"></p>
     </div>
-    <p class="countdown-note" id="cd-note"></p>
   </section>
-
-  <h2>Server</h2>
-  <div class="cards">
-    <div class="card"><h3>Server name</h3><div class="value" id="i-name">…</div></div>
-    <div class="card"><h3>Address</h3><div class="value"><code id="i-address">…</code></div></div>
-    <div class="card"><h3>Java edition</h3><div class="value">port <code id="i-java">…</code></div></div>
-    <div class="card"><h3>Bedrock edition</h3><div class="value">port <code id="i-bedrock">…</code></div></div>
-    <div class="card"><h3>Minecraft version</h3><div class="value" id="i-version">…</div></div>
-    <div class="card"><h3>Mod loader</h3><div class="value" id="i-loader">…</div></div>
-  </div>
 </main>
-
-<footer>Java and Bedrock players both join at craft.jish.site.</footer>
 
 <script src="/assets/site.js"></script>
 <script>
@@ -54,14 +57,24 @@
   }
   tick(); setInterval(tick, 1000);
 
+  $("ip-btn").addEventListener("click", async () => {
+    const addr = $("i-address").textContent;
+    try {
+      await navigator.clipboard.writeText(addr);
+      $("ip-hint").textContent = "copied!";
+    } catch (_) {
+      $("ip-hint").textContent = addr;
+    }
+    setTimeout(() => { $("ip-hint").textContent = "click to copy"; }, 1600);
+  });
+
   fetch("/api/info", { cache: "no-store" }).then(r => r.json()).then(info => {
     $("motd").textContent = info.motd;
-    $("i-name").textContent = info.name;
+    $("logo").textContent = info.name.toUpperCase();
     $("i-address").textContent = info.address;
     $("i-java").textContent = info.java_port;
     $("i-bedrock").textContent = info.bedrock_port;
     $("i-version").textContent = info.minecraft_version;
-    $("i-loader").textContent = info.loader;
   }).catch(() => {});
 })();
 </script>

@@ -29,7 +29,7 @@
     ).join("");
     header.innerHTML = `
       <div class="inner">
-        <a class="brand" href="/">PeteCraft</a>
+        <a class="brand" href="/">PETECRAFT</a>
         <nav>${links}</nav>
         <button id="auth-btn" type="button"></button>
       </div>`;
