@@ -286,8 +286,7 @@ footer {
 
 /* Phones and narrow tablets: the full figure sits on top, the panel below it */
 @media (max-width: 860px) {
-  /* Panel sits at the bottom so Peter's face stays visible above it */
-  .hero { align-items: flex-end; padding: 0 12px 14px; min-height: calc(100vh - 64px); min-height: calc(100svh - 64px); }
+  .hero { align-items: center; padding: 14px 12px; min-height: calc(100vh - 64px); min-height: calc(100svh - 64px); }
   .hero-panel { max-width: none; padding: 16px 14px 16px; border-radius: 18px; }
   .logo { font-size: 30px; line-height: 1.2; letter-spacing: 1px; }
   .motd { margin-top: 8px; font-size: 11px; }
