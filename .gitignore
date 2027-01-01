@@ -1,3 +1,5 @@
 .env
 proxy/config/forwarding.secret
 backend/config/config/FabricProxy-Lite.toml
+__pycache__/
+*.pyc
