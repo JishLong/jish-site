@@ -450,12 +450,7 @@ def metrics():
 MODS_DIR = os.environ.get("MODS_DIR", "/mc-data/mods")
 DATAPACKS_DIR = os.environ.get("DATAPACKS_DIR", "/mc-data/world/datapacks")
 SECTION_RE = re.compile(r"§.")
-CONTENT_KINDS = {
-    "recipe": "recipes", "recipes": "recipes",
-    "advancement": "advancements", "advancements": "advancements",
-    "function": "functions", "functions": "functions",
-    "loot_table": "loot tables", "loot_tables": "loot tables",
-}
+MAX_RECIPES = 1000  # per datapack; the page shows a few and tucks the rest away
 _contents_cache = {"at": 0.0, "data": None}
 
 
@@ -501,36 +496,98 @@ def read_mods():
     return mods
 
 
+def clean_id(value):
+    """'minecraft:iron_ingot' -> 'iron ingot'."""
+    return str(value).replace("minecraft:", "").replace("_", " ")
+
+
+def ingredient_name(value):
+    if isinstance(value, str):
+        return clean_id(value)
+    if isinstance(value, list):
+        return " or ".join(ingredient_name(v) for v in value) or "?"
+    if isinstance(value, dict):
+        if "item" in value:
+            return clean_id(value["item"])
+        if "tag" in value:
+            return "any " + clean_id(value["tag"]).lstrip("#")
+        if "id" in value:
+            return clean_id(value["id"])
+    return "?"
+
+
+def result_name(value):
+    """The item a recipe makes. Items with a custom name show that name (Waystones use this)."""
+    if isinstance(value, str):
+        return clean_id(value)
+    if isinstance(value, dict):
+        components = value.get("components", {})
+        item_name = components.get("minecraft:item_name", {}) if isinstance(components, dict) else {}
+        name = item_name.get("fallback") if isinstance(item_name, dict) else None
+        if not name:
+            name = clean_id(value.get("id") or value.get("item") or "?")
+        count = value.get("count", 1)
+        return f"{name} x{count}" if count not in (None, 1) else name
+    return "?"
+
+
+def describe_recipe(recipe):
+    kind = clean_id(recipe.get("type", "recipe")).replace(" ", " ")
+    result = result_name(recipe.get("result", recipe.get("output", "?")))
+    if kind == "crafting shaped":
+        key = recipe.get("key", {})
+        counts = {}
+        for row in recipe.get("pattern", []):
+            for char in row:
+                if char != " " and char in key:
+                    name = ingredient_name(key[char])
+                    counts[name] = counts.get(name, 0) + 1
+        ingredients = [f"{n} x{c}" if c > 1 else n for n, c in counts.items()]
+        how = "crafting"
+    elif kind == "crafting shapeless":
+        ingredients = [ingredient_name(i) for i in recipe.get("ingredients", [])]
+        how = "crafting"
+    else:
+        source = recipe.get("ingredient", recipe.get("ingredients", []))
+        ingredients = [ingredient_name(i) for i in source] if isinstance(source, list) else [ingredient_name(source)]
+        how = kind
+    return {"how": how, "ingredients": ingredients, "result": result}
+
+
 def read_datapacks():
     packs = []
     for path in sorted(glob.glob(os.path.join(DATAPACKS_DIR, "*.zip"))):
         name = os.path.basename(path)
+        recipes = []
         try:
             with zipfile.ZipFile(path) as zf:
                 mc = json.loads(zf.read("pack.mcmeta").decode("utf-8", "replace"), strict=False)
-                entries = zf.namelist()
+                for entry in zf.namelist():
+                    parts = entry.split("/")
+                    if len(parts) < 4 or parts[0] != "data" or parts[2] not in ("recipe", "recipes"):
+                        continue
+                    if not entry.endswith(".json"):
+                        continue
+                    try:
+                        recipe = json.loads(zf.read(entry).decode("utf-8", "replace"), strict=False)
+                        recipes.append(describe_recipe(recipe))
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        continue
         except (OSError, KeyError, ValueError, zipfile.BadZipFile):
-            packs.append({"file": name, "title": name, "description": "", "contents": {}, "unreadable": True})
+            packs.append({"file": name, "title": name, "description": "",
+                          "recipes": {"count": 0, "items": []}, "unreadable": True})
             continue
         text = plain_text(mc.get("pack", {}).get("description", "")).strip()
         lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
         title = lines[0] if lines else name
         description = " ".join(ln for ln in lines[1:] if ln.lower() != "vanillatweaks.net")
-        names = {}
-        for entry in entries:
-            parts = entry.split("/")
-            if len(parts) < 4 or parts[0] != "data" or not entry.endswith((".json", ".mcfunction")):
-                continue
-            kind = CONTENT_KINDS.get(parts[2])
-            if kind:
-                stem = entry.rsplit(".", 1)[0]
-                names.setdefault(kind, []).append(stem.split("/", 3)[1] + ":" + stem.split("/", 3)[3])
-        contents = {
-            kind: {"count": len(items), "names": sorted(items)[:80]}
-            for kind, items in sorted(names.items())
-        }
-        packs.append({"file": name, "title": title, "description": description,
-                      "contents": contents, "unreadable": False})
+        packs.append({
+            "file": name,
+            "title": title,
+            "description": description,
+            "recipes": {"count": len(recipes), "items": recipes[:MAX_RECIPES]},
+            "unreadable": False,
+        })
     return packs
 
 

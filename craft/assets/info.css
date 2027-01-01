@@ -47,3 +47,13 @@ details.item > .body { padding: 0 16px 16px 34px; font-size: 12px; line-height: 
 @media (max-width: 640px) {
   .item .names { columns: 1; }
 }
+
+/* Datapack mini wiki */
+.item ul.howto { margin: 0 0 6px; padding-left: 18px; font-size: 12px; }
+.item ul.howto li { margin-bottom: 4px; }
+.item ul.recipes { margin: 0 0 8px; padding-left: 18px; font-size: 12px; }
+.item ul.recipes li { margin-bottom: 3px; }
+.item .arrow { color: var(--green); }
+.item .more-recipes { margin-top: 6px; }
+.item .more-recipes > summary { cursor: pointer; color: var(--green); font-size: 12px; }
+.wiki-img { display: block; max-width: 100%; border-radius: 10px; margin: 8px 0; border: 1px solid var(--line); }

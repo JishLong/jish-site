@@ -69,32 +69,39 @@
       </details>`).join("");
   }
 
+  function recipeLine(r) {
+    const ing = r.ingredients.length ? r.ingredients.join(" + ") : "?";
+    return `${esc(ing)} <span class="arrow">→</span> ${esc(r.result)}`;
+  }
+
   function renderPacks(packs, wiki) {
     $("packs-heading").textContent = "DATAPACKS (" + packs.length + ")";
     if (!packs.length) { $("packs").innerHTML = '<p class="info-intro">No datapacks installed.</p>'; return; }
     $("packs").innerHTML = packs.map((p) => {
       const entry = wiki[p.title] || {};
-      const kinds = Object.keys(p.contents || {});
-      const counts = kinds.map((k) => p.contents[k].count + " " + (KIND_LABEL[k] || k).toLowerCase()).join(", ");
-      const sections = kinds.map((k) => {
-        const c = p.contents[k];
-        const more = c.count > c.names.length ? `<div class="more">…and ${c.count - c.names.length} more</div>` : "";
-        return `<h3>${esc(KIND_LABEL[k] || k)} (${c.count})</h3>
-          <ul class="names">${c.names.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>${more}`;
-      }).join("");
+      const recipes = p.recipes || { count: 0, items: [] };
+      const howTo = entry.how_to || [];
+      const images = entry.images || [];
+      const summary = entry.summary || (recipes.count ? "Adds " + recipes.count + " recipes." : "");
+      const recipeList = recipes.items.slice(0, 30).map((r) => `<li>${recipeLine(r)}</li>`).join("");
+      const allList = recipes.items.map((r) => `<li>${recipeLine(r)}</li>`).join("");
+      const recipeHtml = recipes.count
+        ? `<h3>Recipes (${recipes.count})</h3>
+           <ul class="recipes">${recipeList}</ul>
+           ${recipes.count > 30 ? `<details class="more-recipes"><summary>Show all ${recipes.count}</summary><ul class="recipes">${allList}</ul></details>` : ""}`
+        : "";
       return `
       <details class="item">
         <summary>
           <strong>${esc(p.title)}</strong>
-          <span class="version">${esc(counts)}</span>
+          ${summary ? `<span class="version">${esc(summary)}</span>` : ""}
         </summary>
         <div class="body">
           ${linkHtml(p.file)}
-          ${entry.summary ? `<p class="summary">${esc(entry.summary)}</p>` : ""}
-          ${entry.notes ? `<p class="summary">${esc(entry.notes)}</p>` : ""}
-          ${p.description ? `<p class="meta">${esc(p.description)}</p>` : ""}
-          ${sections || '<p class="meta">No recipes, advancements, functions or loot tables found.</p>'}
-          <div class="meta" style="margin-top:8px">File: ${esc(p.file)}</div>
+          ${summary ? `<p class="summary">${esc(summary)}</p>` : ""}
+          ${images.map((src) => `<img class="wiki-img" src="${esc(src)}" alt="">`).join("")}
+          ${howTo.length ? `<h3>How to use</h3><ul class="howto">${howTo.map((h) => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}
+          ${recipeHtml}
         </div>
       </details>`;
     }).join("");

@@ -1,25 +1,151 @@
 {
-  "_note": "Short summaries shown on Server Info. Keys are each datapack's title as shown on the page. These were drafted from the pack names and contents; edit them freely. Leave a summary empty to show only the contents.",
-  "Timber": {"summary": "Breaking one log of a tree breaks the rest of the tree."},
-  "Fast Leaf Decay": {"summary": "Leaves disappear quickly once the logs they belong to are gone."},
-  "Graves": {"summary": "When you die, your items go into a grave that you can open to get them back."},
-  "Multiplayer Sleep": {"summary": "Players can sleep together to skip the night."},
-  "Ender Chest Always Drops": {"summary": "Breaking an ender chest always drops the chest itself."},
-  "Glass Always Drops": {"summary": "Breaking glass always drops the glass."},
-  "Player Head Drops": {"summary": "Players drop their head when they die."},
-  "Cauldron Concrete": {"summary": "Concrete can be made in a cauldron."},
-  "Cauldron Mud": {"summary": "Mud can be made in a cauldron."},
-  "Veinminer Enchantment | 26.3+": {"summary": "An enchantment that mines a whole vein of ore with one break. Needs the Veinminer mod as well."},
-  "KawaMood's Waystones V.3.6.2": {"summary": "Waystones you can teleport between."},
-  "Armored Elytra": {"summary": ""},
-  "Double Shulker Shells": {"summary": ""},
-  "Elevators": {"summary": ""},
-  "Mini Blocks": {"summary": ""},
-  "More Effective Tools": {"summary": ""},
-  "More Mob Heads": {"summary": ""},
-  "Painting Picker": {"summary": ""},
-  "Unlock All Recipes": {"summary": ""},
-  "Wood Stripper": {"summary": ""},
-  "Vanilla Tweaks 26.4": {"summary": "The Vanilla Tweaks crafting pack."},
-  "KawaMood's Attract Villagers V.3.0.4": {"summary": ""}
+  "_note": "Mini wiki for each datapack. summary: one line saying what it is. how_to: steps or tips, one per item. images: optional paths under /info/img/ (put the files in craft/info/img/). Recipes are read from the datapack files automatically and shown under the how-to. Keys are each datapack's title as shown on the page. Text was drafted from the in-game descriptions and the recipe files; correct anything that does not match the server.",
+
+  "Vanilla Tweaks 26.4": {
+    "summary": "The Vanilla Tweaks crafting pack. Adds recipes for crafting blocks from other blocks.",
+    "how_to": []
+  },
+
+  "Armored Elytra": {
+    "summary": "Lets you combine an elytra and a chestplate into one item.",
+    "how_to": [
+      "Drop an elytra and a chestplate above an anvil to merge them into one item.",
+      "Drop the merged item above a grindstone to separate them again."
+    ]
+  },
+
+  "KawaMood's Attract Villagers V.3.0.4": {
+    "summary": "Villagers and wandering traders follow you when you hold an emerald block.",
+    "how_to": [
+      "Hold an emerald block. Villagers and wandering traders nearby will follow you."
+    ]
+  },
+
+  "Cauldron Concrete": {
+    "summary": "Concrete powder hardens in one go in a cauldron of water.",
+    "how_to": [
+      "Drop concrete powder into a cauldron filled with water. All of it hardens into concrete at once."
+    ]
+  },
+
+  "Cauldron Mud": {
+    "summary": "Dirt turns into mud in one go in a cauldron of water.",
+    "how_to": [
+      "Drop dirt into a water cauldron. All of it turns into mud at once."
+    ]
+  },
+
+  "Double Shulker Shells": {
+    "summary": "Every shulker drops two shells instead of one.",
+    "how_to": []
+  },
+
+  "Elevators": {
+    "summary": "Wool blocks with an ender pearl on them turn into elevators you can ride up and down.",
+    "how_to": [
+      "Drop an ender pearl above a wool block to make it into an elevator.",
+      "Jump on an elevator to warp up to the next elevator of the same colour above it.",
+      "Crouch on an elevator to warp down to the next elevator of the same colour below it."
+    ]
+  },
+
+  "Ender Chest Always Drops": {
+    "summary": "Breaking an ender chest always drops it, without needing Silk Touch.",
+    "how_to": []
+  },
+
+  "Fast Leaf Decay": {
+    "summary": "Leaves disappear much faster after a tree is cut down in survival.",
+    "how_to": []
+  },
+
+  "Glass Always Drops": {
+    "summary": "All types of glass drop themselves without needing Silk Touch.",
+    "how_to": []
+  },
+
+  "Graves": {
+    "summary": "When you die, your items and XP are kept in a grave you can go back to.",
+    "how_to": [
+      "Right-click or left-click your grave to get your items and XP back.",
+      "Type /trigger graves to see your grave list."
+    ]
+  },
+
+  "Mini Blocks": {
+    "summary": "Use a stonecutter to turn certain blocks into mini blocks, with heads textured like the block.",
+    "how_to": [
+      "Put a block in a stonecutter to craft its mini block version."
+    ]
+  },
+
+  "More Effective Tools": {
+    "summary": "Some blocks that had no right tool now have one, such as a pickaxe for glass or an axe for cactus.",
+    "how_to": [
+      "Nothing to set up. The right tool for those blocks now works."
+    ]
+  },
+
+  "More Mob Heads": {
+    "summary": "Mobs have a chance to drop their head when you kill them.",
+    "how_to": []
+  },
+
+  "Multiplayer Sleep": {
+    "summary": "Not everyone has to sleep to skip the night and the rain.",
+    "how_to": [
+      "Sleep in a bed. The night is skipped once enough players are asleep.",
+      "Type /trigger mpSleep to see details and your personal settings."
+    ]
+  },
+
+  "Painting Picker": {
+    "summary": "Use a stonecutter to choose which painting you get.",
+    "how_to": [
+      "Put a painting into a stonecutter to choose its variant."
+    ]
+  },
+
+  "Player Head Drops": {
+    "summary": "A player drops their head when another player kills them. The head shows who killed them.",
+    "how_to": []
+  },
+
+  "Timber": {
+    "summary": "Chop a whole tree at once with any axe in survival.",
+    "how_to": [
+      "Break a log with an axe and the whole tree comes down.",
+      "Type /trigger TimberToggle to turn it on or off.",
+      "Type /function timber:help for the config options."
+    ]
+  },
+
+  "Unlock All Recipes": {
+    "summary": "Unlocks every recipe as soon as you start playing.",
+    "how_to": []
+  },
+
+  "Wood Stripper": {
+    "summary": "Use a stonecutter to strip the bark off logs and wood.",
+    "how_to": [
+      "Put a log or wood block in a stonecutter to get its stripped version."
+    ]
+  },
+
+  "Veinminer Enchantment | 26.3+": {
+    "summary": "Adds the Veinmine enchantment for pickaxes. Breaking one ore mines the whole vein.",
+    "how_to": [
+      "Needs the Veinminer mod on the server, which is installed.",
+      "The enchantment goes on a pickaxe in your main hand. It has one level."
+    ]
+  },
+
+  "KawaMood's Waystones V.3.6.2": {
+    "summary": "Waystones are placeable stone blocks in several styles.",
+    "how_to": [
+      "Craft a waystone: an ender eye on the top row; amethyst shard, lodestone, amethyst shard on the middle row; three blocks of the stone type you want on the bottom row.",
+      "Place the waystone in the world to set it up.",
+      "The full guide is on the pack's Modrinth page, linked above."
+    ]
+  }
 }
