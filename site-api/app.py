@@ -517,9 +517,19 @@ def reload_bluemap():
     """Ask BlueMap to read its map configs again, so pin changes show on the map."""
     try:
         rcon_command("bluemap reload")
-        rcon_command("bluemap update world")  # BlueMap writes static markers when a map is saved
+        rcon_command("bluemap update world")
     except (OSError, ValueError) as err:
         log(f"could not reload BlueMap: {err}")
+        return
+
+    def update_again():
+        # BlueMap writes static markers on a later save, so a second update is needed.
+        try:
+            rcon_command("bluemap update world")
+        except (OSError, ValueError) as err:
+            log(f"second BlueMap update failed: {err}")
+
+    threading.Timer(20, update_again).start()
 
 
 def save_pins(pins):
