@@ -27,6 +27,12 @@ ACTIONS = {
         "{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}",
         CONTAINER,
     ],
+    # One sample of CPU and memory for the backend container (read-only).
+    "stats": [
+        "docker", "stats", "--no-stream", "--format",
+        "{{.CPUPerc}}|{{.MemUsage}}|{{.MemPerc}}",
+        CONTAINER,
+    ],
 }
 
 # Only one start/stop/restart at a time. Status checks are always allowed.
@@ -49,7 +55,7 @@ class Handler(socketserver.StreamRequestHandler):
         if action not in ACTIONS:
             return self._reply(False, "unknown action")
 
-        if action == "status":
+        if action in ("status", "stats"):
             return self._run(action)
 
         if not lifecycle_lock.acquire(blocking=False):

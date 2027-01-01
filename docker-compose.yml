@@ -82,9 +82,13 @@ services:
       MINECRAFT_VERSION: "26.4.1"
       LOADER: "Fabric 0.20.1"
       CTL_SOCKET: "/run/craft-ctl/ctl.sock"
-    # Only the host helper's socket directory is shared (craft-ctl.service). No Docker socket.
+      RCON_PASSWORD: "${RCON_PASSWORD}"
+    # Read-only access to sensors (/host/sys) and the server log (/mc-data), plus the host helper's
+    # socket directory (craft-ctl.service). No Docker socket.
     volumes:
       - /run/craft-ctl:/run/craft-ctl
+      - /sys:/host/sys:ro
+      - minecraft_data:/mc-data:ro
 
   # World backups. Takes live backups over RCON, every INTERVAL_HOURS, and serves the API for the
   # backup page at craft.jish.site/backups/. Not published; Caddy is the only way in.

@@ -1,0 +1,126 @@
+/* Status page */
+
+/* Admin-only controls: hidden unless the page knows the visitor is the admin */
+[data-admin-only] { display: none !important; }
+body.is-admin .controls[data-admin-only],
+body.is-admin .console-form[data-admin-only] { display: flex !important; }
+
+.status-hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px 20px;
+  box-shadow: 0 2px 8px rgba(60, 40, 20, 0.05);
+}
+.state-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  color: var(--white);
+  background: #777;
+}
+.state-pill::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35);
+}
+.state-pill.online { background: var(--green); }
+.state-pill.starting, .state-pill.restarting, .state-pill.stopping { background: #b7791f; }
+.state-pill.offline { background: #6b6b66; }
+.state-pill.unknown { background: var(--danger); }
+.status-meta { font-size: 11px; color: var(--muted); margin-left: auto; text-align: right; }
+
+.controls { display: flex; gap: 8px; flex-wrap: wrap; }
+.controls button {
+  font: inherit;
+  font-size: 12px;
+  color: var(--white);
+  border: 0;
+  border-bottom: 4px solid rgba(0, 0, 0, 0.25);
+  border-radius: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+.controls button:disabled { opacity: 0.5; cursor: default; }
+.btn-start { background: var(--green); }
+.btn-restart { background: #b7791f; }
+.btn-stop { background: var(--danger); }
+
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 14px; }
+.panel {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 2px 8px rgba(60, 40, 20, 0.05);
+}
+.panel h2 { margin: 0 0 12px; font-size: 12px; color: var(--brown); }
+.metric { margin-bottom: 14px; }
+.metric:last-child { margin-bottom: 0; }
+.metric .label { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.bar { height: 12px; background: var(--line); border-radius: 999px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--green); border-radius: 999px; transition: width 0.4s; }
+.bar.warn > span { background: #b7791f; }
+.bar.hot > span { background: var(--danger); }
+.subtle { font-size: 11px; color: var(--muted); margin-top: 6px; }
+
+.temps { list-style: none; padding: 0; margin: 0; }
+.temps li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 11px; }
+.temps li:last-child { border-bottom: 0; }
+.temps .bar { grid-column: 1 / -1; height: 8px; }
+.temps .val { font-variant-numeric: tabular-nums; }
+
+.console-panel { margin-top: 14px; }
+.console {
+  height: 360px;
+  overflow-y: auto;
+  background: #1b1b1b;
+  color: #d9d9d9;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.console .warn { color: #f0c36b; }
+.console .err { color: #ff8a80; }
+.console-form { display: flex; gap: 8px; margin-top: 10px; }
+.console-form input {
+  flex: 1;
+  font: inherit;
+  font-size: 12px;
+  padding: 10px 12px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--cream);
+}
+.console-form input:focus { outline: none; border-color: var(--green); }
+.console-form button {
+  font: inherit;
+  font-size: 12px;
+  color: var(--white);
+  background: var(--green);
+  border: 0;
+  border-bottom: 4px solid var(--green-dark);
+  border-radius: 10px;
+  padding: 10px 16px;
+  cursor: pointer;
+}
+.console-error { color: var(--danger); font-size: 11px; min-height: 16px; margin-top: 6px; }
+.visitor-note { font-size: 11px; color: var(--muted); margin-top: 10px; }
+
+@media (max-width: 640px) {
+  .status-meta { margin-left: 0; text-align: left; width: 100%; }
+  .console { height: 280px; }
+}

@@ -1,6 +1,7 @@
 """API for craft.jish.site.
 
-Phase 1: public server info, and admin login/logout with a single admin account.
+Public: server info, server state, host and Minecraft metrics, temperatures, and the console log.
+Admin only: log in and out, start/stop/restart the backend, and send console commands.
 Standard library only. Caddy reverse-proxies /api/* here; this port is not published.
 
 Password storage: ADMIN_PASSWORD_HASH is a scrypt hash in the form
@@ -9,15 +10,20 @@ Create one with: python3 app.py hash-password
 """
 
 import datetime
+import glob
 import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
+import socket
+import struct
 import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 ADMIN_USER = os.environ.get("ADMIN_USERNAME", "admin")
 ADMIN_HASH = os.environ.get("ADMIN_PASSWORD_HASH", "")
@@ -36,9 +42,18 @@ INFO = {
     "countdown_target": "2027-01-02T17:00:00-05:00",
 }
 
+RCON_HOST = os.environ.get("RCON_HOST", "backend")
+RCON_PORT = int(os.environ.get("RCON_PORT", "25575"))
+RCON_PASSWORD = os.environ.get("RCON_PASSWORD", "")
+MC_LOG = os.environ.get("MC_LOG", "/mc-data/logs/latest.log")
+HWMON_GLOB = os.environ.get("HWMON_GLOB", "/host/sys/class/hwmon/hwmon*")
+CTL_SOCKET = os.environ.get("CTL_SOCKET", "/run/craft-ctl/ctl.sock")
+
 sessions = {}  # token -> expiry (epoch seconds)
 failures = {}  # client ip -> list of failure timestamps
 lock = threading.Lock()
+rcon_lock = threading.Lock()  # one RCON conversation at a time
+IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b")
 
 
 def log(msg):
@@ -102,12 +117,10 @@ def end_session(token):
         sessions.pop(token, None)
 
 
-CTL_SOCKET = os.environ.get("CTL_SOCKET", "/run/craft-ctl/ctl.sock")
-
+# ---- Host helper (start, stop, restart, status, stats) ----
 
 def ctl_call(action):
     """Ask the host helper to run one fixed action. Returns a dict with ok and output."""
-    import socket
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
             s.settimeout(200)
@@ -128,6 +141,168 @@ def ctl_call(action):
         state, _, health = result.get("output", "").partition("|")
         return {"ok": True, "state": state or "unknown", "health": health or "none"}
     return result
+
+
+# ---- RCON (Source RCON protocol) ----
+
+def _rcon_send(sock, req_id, ptype, body):
+    payload = struct.pack("<ii", req_id, ptype) + body.encode() + b"\x00\x00"
+    sock.sendall(struct.pack("<i", len(payload)) + payload)
+
+
+def _rcon_recv(sock):
+    raw = b""
+    while len(raw) < 4:
+        chunk = sock.recv(4 - len(raw))
+        if not chunk:
+            raise OSError("rcon closed")
+        raw += chunk
+    (length,) = struct.unpack("<i", raw)
+    data = b""
+    while len(data) < length:
+        chunk = sock.recv(length - len(data))
+        if not chunk:
+            raise OSError("rcon closed")
+        data += chunk
+    req_id, ptype = struct.unpack("<ii", data[:8])
+    return req_id, ptype, data[8:-2].decode("utf-8", "replace")
+
+
+def rcon_command(command):
+    """Run one console command on the server. Returns the server's reply text."""
+    if not RCON_PASSWORD:
+        raise OSError("RCON is not configured")
+    with rcon_lock:
+        with socket.create_connection((RCON_HOST, RCON_PORT), timeout=5) as sock:
+            _rcon_send(sock, 1, 3, RCON_PASSWORD)  # auth
+            while True:
+                req_id, ptype, _ = _rcon_recv(sock)
+                if ptype == 2:
+                    if req_id == -1:
+                        raise OSError("RCON password rejected")
+                    break
+            _rcon_send(sock, 2, 2, command)
+            while True:
+                req_id, ptype, body = _rcon_recv(sock)
+                if ptype == 0 and req_id == 2:
+                    return body
+
+
+# ---- Console log ----
+
+def redact(line):
+    return IP_RE.sub("<ip>", line)
+
+
+def read_console(offset):
+    """Return new complete log lines after `offset`. Without an offset, return the recent tail."""
+    try:
+        size = os.path.getsize(MC_LOG)
+    except OSError:
+        return {"offset": 0, "lines": [], "note": "no server log yet"}
+    tail = offset is None or offset < 0 or offset > size
+    start = max(0, size - 64 * 1024) if tail else offset
+    with open(MC_LOG, "rb") as f:
+        f.seek(start)
+        data = f.read(size - start)
+    if tail and start > 0 and b"\n" in data:
+        data = data[data.index(b"\n") + 1:]  # drop the partial first line
+    end = data.rfind(b"\n")
+    if end == -1:
+        return {"offset": start, "lines": []}
+    chunk = data[: end + 1]
+    lines = [redact(line) for line in chunk.decode("utf-8", "replace").splitlines()]
+    return {"offset": start + end + 1, "lines": lines[-500:]}
+
+
+# ---- Metrics ----
+
+def _cpu_counters():
+    with open("/proc/stat") as f:
+        vals = [int(v) for v in f.readline().split()[1:8]]
+    idle = vals[3] + vals[4]
+    return idle, sum(vals)
+
+
+def host_cpu_percent():
+    idle1, total1 = _cpu_counters()
+    time.sleep(0.3)
+    idle2, total2 = _cpu_counters()
+    dt = total2 - total1
+    return round(100 * (1 - (idle2 - idle1) / dt), 1) if dt > 0 else 0.0
+
+
+def host_memory():
+    info = {}
+    with open("/proc/meminfo") as f:
+        for line in f:
+            key, _, rest = line.partition(":")
+            info[key] = int(rest.split()[0])  # kB
+    total = info["MemTotal"] // 1024
+    used = (info["MemTotal"] - info["MemAvailable"]) // 1024
+    return {"total_mb": total, "used_mb": used, "percent": round(100 * used / total, 1)}
+
+
+def load_average():
+    with open("/proc/loadavg") as f:
+        return [round(float(v), 2) for v in f.read().split()[:3]]
+
+
+def host_uptime_seconds():
+    with open("/proc/uptime") as f:
+        return int(float(f.read().split()[0]))
+
+
+def temperatures():
+    """Every hwmon temperature sensor on the host, in degrees Celsius."""
+    readings = []
+    for chip_dir in sorted(glob.glob(HWMON_GLOB)):
+        try:
+            with open(os.path.join(chip_dir, "name")) as f:
+                chip = f.read().strip()
+        except OSError:
+            continue
+        for input_file in sorted(glob.glob(os.path.join(chip_dir, "temp*_input"))):
+            prefix = os.path.basename(input_file)[: -len("_input")]
+            label_file = os.path.join(chip_dir, prefix + "_label")
+            label = chip
+            if os.path.exists(label_file):
+                with open(label_file) as f:
+                    label = f"{chip} {f.read().strip()}"
+            try:
+                with open(input_file) as f:
+                    celsius = round(int(f.read().strip()) / 1000, 1)
+            except (OSError, ValueError):
+                continue
+            readings.append({"sensor": label, "celsius": celsius})
+    return readings
+
+
+def minecraft_stats():
+    result = ctl_call("stats")
+    if not result.get("ok"):
+        return None
+    try:
+        cpu, mem_usage, mem_percent = result["output"].split("|")
+    except ValueError:
+        return None
+    return {"cpu_text": cpu.strip(), "memory_text": mem_usage.strip(), "memory_percent_text": mem_percent.strip()}
+
+
+def metrics():
+    state = ctl_call("status")
+    running = state.get("ok") and state.get("state") == "running"
+    return {
+        "host": {
+            "cpu_percent": host_cpu_percent(),
+            "memory": host_memory(),
+            "load": load_average(),
+            "uptime_seconds": host_uptime_seconds(),
+        },
+        "temperatures": temperatures(),
+        "minecraft": minecraft_stats() if running else None,
+        "sampled_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -166,14 +341,34 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("body too large")
         return json.loads(self.rfile.read(length) or b"{}")
 
+    def _require_admin_json(self):
+        """Return an error response tuple if the request isn't an admin JSON request, else None."""
+        if not is_admin(self._token()):
+            return 401, {"error": "admin log in required"}
+        # Browsers won't send a JSON Content-Type cross-site without a preflight, which blocks forged form posts.
+        if "application/json" not in self.headers.get("Content-Type", ""):
+            return 415, {"error": "expected application/json"}
+        return None
+
     def do_GET(self):
-        path = self.path.split("?")[0]
+        parts = urlsplit(self.path)
+        path = parts.path
         if path == "/api/info":
             return self._send(200, {**INFO, "server_time": datetime.datetime.now(datetime.timezone.utc).isoformat()})
         if path == "/api/session":
             return self._send(200, {"admin": is_admin(self._token()), "user": ADMIN_USER})
         if path == "/api/server":
             return self._send(200, ctl_call("status"))
+        if path == "/api/metrics":
+            return self._send(200, metrics())
+        if path == "/api/console":
+            query = parse_qs(parts.query)
+            offset = query.get("offset", [None])[0]
+            try:
+                offset = int(offset) if offset is not None else None
+            except ValueError:
+                return self._send(400, {"error": "bad offset"})
+            return self._send(200, read_console(offset))
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -202,17 +397,33 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"admin": False}, [self._cookie("", 0)])
         if path.startswith("/api/server/"):
             action = path[len("/api/server/"):]
-            if not is_admin(self._token()):
-                return self._send(401, {"error": "admin log in required"})
-            # Browsers won't send a JSON Content-Type cross-site without a preflight, which blocks forged form posts.
-            if "application/json" not in self.headers.get("Content-Type", ""):
-                return self._send(415, {"error": "expected application/json"})
+            denied = self._require_admin_json()
+            if denied:
+                return self._send(*denied)
             if action not in ("start", "stop", "restart"):
                 return self._send(404, {"error": "unknown action"})
             log(f"admin requested server {action} from {self._client_ip()}")
             result = ctl_call(action)
             code = 200 if result.get("ok") else 502
             return self._send(code, result)
+        if path == "/api/console":
+            denied = self._require_admin_json()
+            if denied:
+                return self._send(*denied)
+            try:
+                data = self._body_json()
+            except (ValueError, json.JSONDecodeError):
+                return self._send(400, {"error": "invalid request"})
+            command = str(data.get("command", "")).strip().lstrip("/")
+            if not command or len(command) > 256 or "\n" in command or "\r" in command:
+                return self._send(400, {"error": "enter one command, up to 256 characters"})
+            log(f"admin console command from {self._client_ip()}: {command.split()[0]}")
+            try:
+                output = rcon_command(command)
+            except OSError as err:
+                log(f"rcon failed: {err}")
+                return self._send(502, {"error": "the server is not accepting commands right now"})
+            return self._send(200, {"output": output})
         self._send(404, {"error": "not found"})
 
     def log_message(self, fmt, *args):

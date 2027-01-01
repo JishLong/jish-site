@@ -3,16 +3,272 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Status · PeteCraft</title>
+<title>Status · PETECRAFT</title>
 <link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/status.css">
 </head>
 <body data-page="status">
 <header class="topbar"></header>
 <main>
-  <h1>Status</h1>
-  <p class="lead">Live server monitoring, the console, and admin controls arrive in Phase 2.</p>
-  <div class="placeholder">Coming in Phase 2.</div>
+  <div class="page-head">
+    <h1>Status</h1>
+    <p>Live state of the server, its resources, and the host's temperatures.</p>
+  </div>
+
+  <section class="status-hero">
+    <span class="state-pill unknown" id="state-pill">Checking…</span>
+    <div class="controls" data-admin-only="block">
+      <button type="button" class="btn-start" id="btn-start">Start</button>
+      <button type="button" class="btn-restart" id="btn-restart">Restart</button>
+      <button type="button" class="btn-stop" id="btn-stop">Stop</button>
+    </div>
+    <div class="status-meta" id="status-meta"></div>
+  </section>
+  <p class="subtle" id="action-msg" role="status" aria-live="polite"></p>
+
+  <div class="grid-2">
+    <div class="panel">
+      <h2>MINECRAFT SERVER</h2>
+      <div class="metric">
+        <div class="label"><span>CPU</span><span id="mc-cpu">–</span></div>
+      </div>
+      <div class="metric">
+        <div class="label"><span>Memory</span><span id="mc-mem">–</span></div>
+      </div>
+      <p class="subtle" id="mc-note"></p>
+    </div>
+
+    <div class="panel">
+      <h2>LAPTOP</h2>
+      <div class="metric">
+        <div class="label"><span>CPU</span><span id="host-cpu">–</span></div>
+        <div class="bar" id="host-cpu-bar"><span style="width:0%"></span></div>
+      </div>
+      <div class="metric">
+        <div class="label"><span>Memory</span><span id="host-mem">–</span></div>
+        <div class="bar" id="host-mem-bar"><span style="width:0%"></span></div>
+      </div>
+      <p class="subtle" id="host-extra"></p>
+    </div>
+
+    <div class="panel">
+      <h2>TEMPERATURES</h2>
+      <ul class="temps" id="temps"><li>Waiting for sensors…</li></ul>
+    </div>
+  </div>
+
+  <section class="panel console-panel">
+    <h2>CONSOLE</h2>
+    <div class="console" id="console" role="log" aria-live="off"></div>
+    <form class="console-form" id="console-form" data-admin-only="block" autocomplete="off">
+      <input id="console-input" name="command" placeholder="Type a server command, e.g. list" maxlength="256" aria-label="Server command">
+      <button type="submit" id="console-send">Send</button>
+    </form>
+    <div class="console-error" id="console-error" aria-live="polite"></div>
+    <p class="visitor-note" id="visitor-note">Anyone can read the console. <a href="/login/">Log in as admin</a> to send commands.</p>
+  </section>
 </main>
+
 <script src="/assets/site.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const fmtUptime = (s) => {
+    const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    return (d ? d + "d " : "") + h + "h " + m + "m";
+  };
+  const barClass = (p) => (p >= 90 ? "hot" : p >= 70 ? "warn" : "");
+  const setBar = (id, percent) => {
+    const bar = $(id);
+    bar.className = "bar " + barClass(percent);
+    bar.firstElementChild.style.width = Math.min(100, Math.max(0, percent)) + "%";
+  };
+  const tempClass = (c) => (c >= 80 ? "hot" : c >= 65 ? "warn" : "");
+
+  // ---- Server state ----
+  const PILLS = {
+    online: ["Online", "online"],
+    starting: ["Starting", "starting"],
+    restarting: ["Restarting", "restarting"],
+    stopping: ["Stopping", "stopping"],
+    offline: ["Offline", "offline"],
+  };
+  let pending = null; // "start" | "stop" | "restart" while an action is running
+  let lastState = null;
+
+  function stateKey(s) {
+    if (!s || !s.ok) return "unknown";
+    if (s.state === "running") return s.health === "starting" ? "starting" : "online";
+    if (s.state === "restarting") return "restarting";
+    if (s.state === "exited" || s.state === "created" || s.state === "dead") return "offline";
+    return "unknown";
+  }
+
+  function renderState(s) {
+    lastState = s;
+    let key = stateKey(s);
+    if (pending === "stop" && key !== "offline") key = "stopping";
+    if (pending === "start" && key !== "online") key = "starting";
+    if (pending === "restart" && key !== "online") key = "restarting";
+    if (pending && (pending === "stop" ? key === "offline" : key === "online")) pending = null;
+    const pill = $("state-pill");
+    const [label, cls] = PILLS[key] || ["Unknown", "unknown"];
+    pill.textContent = label;
+    pill.className = "state-pill " + cls;
+    $("status-meta").textContent = "Checked " + new Date().toLocaleTimeString();
+    setButtons();
+  }
+
+  function setButtons() {
+    const busy = !!pending;
+    ["btn-start", "btn-restart", "btn-stop"].forEach((id) => { $(id).disabled = busy; });
+  }
+
+  async function pollState() {
+    const r = await window.SITE.api("/server");
+    renderState(r.ok ? r.data : { ok: false });
+  }
+
+  async function serverAction(action) {
+    const names = { start: "Start", stop: "Stop", restart: "Restart" };
+    if (action !== "start") {
+      const ok = window.confirm(
+        names[action] + " the Minecraft server? " +
+        "Players will be disconnected" + (action === "stop" ? " and it will stay off until started again." : "."));
+      if (!ok) return;
+    }
+    pending = action;
+    setButtons();
+    $("action-msg").textContent = names[action] + " requested. This can take a minute.";
+    const r = await window.SITE.api("/server/" + action, { method: "POST", body: "{}" });
+    if (!r.ok) {
+      pending = null;
+      setButtons();
+      $("action-msg").textContent = (r.data && r.data.output) || (r.data && r.data.error) || "That did not work.";
+    }
+    pollState();
+  }
+
+  // ---- Metrics ----
+  async function pollMetrics() {
+    const r = await window.SITE.api("/metrics");
+    if (!r.ok) return;
+    const m = r.data;
+    const h = m.host;
+    $("host-cpu").textContent = h.cpu_percent.toFixed(0) + "%";
+    setBar("host-cpu-bar", h.cpu_percent);
+    $("host-mem").textContent = (h.memory.used_mb / 1024).toFixed(1) + " / " + (h.memory.total_mb / 1024).toFixed(1) + " GB";
+    setBar("host-mem-bar", h.memory.percent);
+    $("host-extra").textContent = "Load " + h.load.join(" · ") + " · up " + fmtUptime(h.uptime_seconds);
+
+    if (m.minecraft) {
+      $("mc-cpu").textContent = m.minecraft.cpu_text;
+      $("mc-mem").textContent = m.minecraft.memory_text + " (" + m.minecraft.memory_percent_text + ")";
+      $("mc-note").textContent = "";
+    } else {
+      $("mc-cpu").textContent = "–";
+      $("mc-mem").textContent = "–";
+      $("mc-note").textContent = "The server is not running.";
+    }
+
+    const list = $("temps");
+    list.textContent = "";
+    if (!m.temperatures.length) {
+      list.innerHTML = "<li>No sensors found.</li>";
+      return;
+    }
+    m.temperatures.forEach((t) => {
+      const li = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = t.sensor;
+      const val = document.createElement("span");
+      val.className = "val";
+      val.textContent = t.celsius.toFixed(0) + "°C";
+      const bar = document.createElement("div");
+      bar.className = "bar " + tempClass(t.celsius);
+      const fill = document.createElement("span");
+      fill.style.width = Math.min(100, (t.celsius / 100) * 100) + "%";
+      bar.appendChild(fill);
+      li.append(name, val, bar);
+      list.appendChild(li);
+    });
+  }
+
+  // ---- Console ----
+  let offset = null;
+  const consoleEl = $("console");
+
+  function classFor(line) {
+    if (/\/(ERROR|FATAL)\]|Exception|\bERROR\b/.test(line)) return "err";
+    if (/\/WARN\]/.test(line)) return "warn";
+    return "";
+  }
+
+  function appendLines(lines) {
+    if (!lines.length) return;
+    const atBottom = consoleEl.scrollTop + consoleEl.clientHeight >= consoleEl.scrollHeight - 30;
+    lines.forEach((line) => {
+      const row = document.createElement("div");
+      const cls = classFor(line);
+      if (cls) row.className = cls;
+      row.textContent = line;
+      consoleEl.appendChild(row);
+    });
+    while (consoleEl.childElementCount > 800) consoleEl.removeChild(consoleEl.firstChild);
+    if (atBottom) consoleEl.scrollTop = consoleEl.scrollHeight;
+  }
+
+  async function pollConsole() {
+    const q = offset === null ? "" : "?offset=" + offset;
+    const r = await window.SITE.api("/console" + q);
+    if (!r.ok) return;
+    offset = r.data.offset;
+    appendLines(r.data.lines || []);
+  }
+
+  $("console-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = $("console-input");
+    const command = input.value.trim();
+    if (!command) return;
+    $("console-error").textContent = "";
+    $("console-send").disabled = true;
+    const r = await window.SITE.api("/console", { method: "POST", body: JSON.stringify({ command }) });
+    $("console-send").disabled = false;
+    if (!r.ok) {
+      $("console-error").textContent = (r.data && r.data.error) || "The command did not go through.";
+      return;
+    }
+    const echo = document.createElement("div");
+    echo.style.color = "#9fd39f";
+    echo.textContent = "> " + command;
+    consoleEl.appendChild(echo);
+    if (r.data.output) {
+      const out = document.createElement("div");
+      out.textContent = r.data.output;
+      consoleEl.appendChild(out);
+    }
+    consoleEl.scrollTop = consoleEl.scrollHeight;
+    input.value = "";
+  });
+
+  $("btn-start").addEventListener("click", () => serverAction("start"));
+  $("btn-restart").addEventListener("click", () => serverAction("restart"));
+  $("btn-stop").addEventListener("click", () => serverAction("stop"));
+
+  document.addEventListener("site:ready", (e) => {
+    const admin = e.detail.admin;
+    $("visitor-note").style.display = admin ? "none" : "";
+  });
+
+  function start() {
+    pollState(); pollMetrics(); pollConsole();
+    setInterval(pollState, 4000);
+    setInterval(pollMetrics, 5000);
+    setInterval(pollConsole, 1500);
+  }
+  if (window.SITE) start(); else document.addEventListener("site:ready", start, { once: true });
+})();
+</script>
 </body>
 </html>
