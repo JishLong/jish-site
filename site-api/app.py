@@ -466,13 +466,51 @@ def load_pins():
         return []
 
 
+MARKERS_DIR = os.environ.get("MARKERS_DIR", "/mc-markers")  # BlueMap's maps/markers folder, read-write
+MARKER_FILES = {"overworld": "pins-overworld.conf", "the_nether": "pins-nether.conf", "the_end": "pins-end.conf"}
+
+
+def write_marker_files(pins):
+    """Write one BlueMap marker file per map. Each one holds a marker-sets block with the pins in that dimension."""
+    for dimension, filename in MARKER_FILES.items():
+        lines = [
+            "marker-sets: {",
+            "  pins: {",
+            '    label: "Pins"',
+            "    toggleable: true",
+            "    default-hidden: false",
+            "    markers: {",
+        ]
+        for pin in pins:
+            if pin.get("dimension", "overworld") != dimension or not PIN_ID_RE.match(str(pin.get("id", ""))):
+                continue
+            lines += [
+                f'      "pin-{pin["id"]}": {{',
+                '        type: "poi"',
+                f'        position: {{ x: {int(pin["x"])}, y: {int(pin["y"])}, z: {int(pin["z"])} }}',
+                f'        label: {json.dumps(str(pin["name"]))}',
+                f'        detail: {json.dumps(str(pin.get("note", "")))}',
+                "      }",
+            ]
+        lines += ["    }", "  }", "}", ""]
+        target = os.path.join(MARKERS_DIR, filename)
+        tmp = target + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines))
+        os.replace(tmp, target)
+
+
 def save_pins(pins):
-    """Write pins.json, and keep a snapshot for today (replaced on each change, last 30 days kept)."""
+    """Write pins.json, the BlueMap marker files, and keep a snapshot for today (last 30 days kept)."""
     os.makedirs(os.path.dirname(PINS_FILE), exist_ok=True)
     tmp = PINS_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(pins, f, indent=1)
     os.replace(tmp, PINS_FILE)
+    try:
+        write_marker_files(pins)
+    except OSError as err:
+        log(f"could not write map markers: {err}")
     try:
         os.makedirs(PIN_BACKUP_DIR, exist_ok=True)
         today = datetime.date.today().isoformat()
@@ -940,6 +978,10 @@ def main():
         import getpass
         print(make_hash(getpass.getpass("password: ")))
         return
+    try:
+        write_marker_files(load_pins())
+    except OSError as err:
+        log(f"could not write map markers at startup: {err}")
     server = ThreadingHTTPServer(("0.0.0.0", 8081), Handler)
     log("site api listening on :8081")
     server.serve_forever()
