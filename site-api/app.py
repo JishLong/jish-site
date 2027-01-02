@@ -1162,7 +1162,7 @@ def player_detail(uuid):
     for ident, value in stats.get("minecraft:custom", {}).items():
         stat = ident.split(":", 1)[-1]
         custom.append({
-            "label": game_lang().get("stat." + ident, pretty_id(ident)),
+            "label": game_lang().get("stat." + ident.replace(":", "."), pretty_id(ident)),
             "value": value,
             "display": format_custom(stat, value),
         })
