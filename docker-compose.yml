@@ -84,6 +84,7 @@ services:
       CTL_SOCKET: "/run/craft-ctl/ctl.sock"
       RCON_PASSWORD: "${RCON_PASSWORD}"
       MC_HEAP_MAX_MB: "8192"
+      WORLD_SEED: "4847868326525982355"  # shown on the map page; keep in sync with the backend's SEED
     # Read-only access to sensors (/host/sys) and the server log (/mc-data), plus the host helper's
     # socket directory (craft-ctl.service). No Docker socket.
     volumes:

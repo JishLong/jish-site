@@ -13,6 +13,7 @@
   <div class="page-head">
     <h1>Map</h1>
     <p>The live map, who is online, and the coordinates the admin has saved.</p>
+    <p class="muted">World seed: <code id="world-seed">Loading…</code></p>
   </div>
 
   <iframe class="map-frame" src="https://jish.site/map/" title="Live map of PETECRAFT" loading="lazy"></iframe>
@@ -76,6 +77,15 @@
   const DIM = { overworld: "Overworld", the_nether: "Nether", the_end: "End" };
   const COLOURS = { red: "#d64545", orange: "#e8872b", yellow: "#e8c22b", green: "#3fa34d", blue: "#3b7dd8", purple: "#8a4fd0" };
   let admin = false;
+
+  async function loadSeed() {
+    try {
+      const info = await fetch("/api/info", { cache: "no-store" }).then((r) => r.json());
+      $("world-seed").textContent = info.seed || "not set";
+    } catch (e) {
+      $("world-seed").textContent = "Could not load.";
+    }
+  }
 
   async function loadPlayers() {
     const r = await window.SITE.api("/players");
@@ -142,6 +152,7 @@
   document.addEventListener("site:ready", (e) => {
     admin = e.detail.admin;
     if (!admin) $("pin-form").style.display = "none";
+    loadSeed();
     loadPlayers();
     loadPins();
     setInterval(loadPlayers, 5000);

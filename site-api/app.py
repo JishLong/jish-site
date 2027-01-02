@@ -47,6 +47,7 @@ INFO = {
     "bedrock_port": 19132,
     "minecraft_version": os.environ.get("MINECRAFT_VERSION", "26.4.1"),
     "loader": os.environ.get("LOADER", "Fabric 0.20.1"),
+    "seed": os.environ.get("WORLD_SEED", ""),
     "countdown_target": "2027-01-02T17:00:00-05:00",
 }
 
