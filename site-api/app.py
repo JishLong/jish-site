@@ -894,6 +894,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, contents_info())
         if path == "/api/players":
             return self._send(200, {"players": live_players()})
+        if path == "/api/player-stats":
+            return self._send(200, {"players": player_list()})
+        if path.startswith("/api/player-stats/"):
+            detail = player_detail(path[len("/api/player-stats/"):])
+            if detail is None:
+                return self._send(404, {"error": "no such player"})
+            return self._send(200, detail)
         if path == "/api/pins":
             return self._send(200, {"pins": load_pins()})
         if path == "/api/pins.csv":
@@ -1040,6 +1047,145 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         log("http " + (fmt % args))
+
+
+# ---- Player statistics (read-only, from the world folder; public) ----
+PLAYER_STATS_DIR = os.environ.get("PLAYER_STATS_DIR", "/mc-data/world/players/stats")
+USERCACHE_FILE = os.environ.get("USERCACHE_FILE", "/mc-data/usercache.json")
+LANG_JAR_GLOB = os.environ.get("LANG_JAR_GLOB", "/mc-data/versions/*/server-*.jar")
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+BEDROCK_UUID_PREFIX = "00000000-0000-0000-0009-"  # Geyser's player ids
+STAT_GROUP_TITLES = {"killed": "Mobs killed", "killed_by": "Killed by"}
+_lang = {}
+_lang_lock = threading.Lock()
+
+
+def game_lang():
+    """English names from the server's own language file, read once."""
+    with _lang_lock:
+        if not _lang:
+            jars = sorted(glob.glob(LANG_JAR_GLOB))
+            if jars:
+                try:
+                    with zipfile.ZipFile(jars[-1]) as z:
+                        _lang.update(json.loads(z.read("assets/minecraft/lang/en_us.json")))
+                except (OSError, KeyError, ValueError, zipfile.BadZipFile) as err:
+                    log(f"could not read the language file: {err}")
+        return _lang
+
+
+def pretty_id(ident):
+    return ident.split(":", 1)[-1].replace("_", " ").title()
+
+
+def object_label(ident):
+    name = ident.split(":", 1)[-1]
+    lang = game_lang()
+    for prefix in ("block", "item", "entity"):
+        key = f"{prefix}.minecraft.{name}"
+        if key in lang:
+            return lang[key]
+    return pretty_id(ident)
+
+
+def format_custom(name, value):
+    if name.endswith("_one_cm"):  # distances are saved in centimetres
+        metres = value / 100
+        return f"{metres / 1000:,.2f} km" if metres >= 1000 else f"{metres:,.0f} m"
+    if name.endswith("_time") or name.startswith("time_since"):  # times are saved in ticks (20 per second)
+        seconds = value / 20
+        hours, minutes = int(seconds // 3600), int(seconds % 3600 // 60)
+        return f"{hours}h {minutes}m" if hours else f"{minutes}m"
+    return f"{value:,}"
+
+
+def player_names():
+    try:
+        with open(USERCACHE_FILE, encoding="utf-8") as f:
+            entries = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return {e.get("uuid"): e.get("name", "") for e in entries if isinstance(e, dict)}
+
+
+def read_player_stats(uuid):
+    """Returns (last saved time, stats dict) or (None, None) for an unknown player."""
+    if not UUID_RE.match(uuid):
+        return None, None
+    path = os.path.join(PLAYER_STATS_DIR, uuid + ".json")
+    try:
+        saved = datetime.datetime.fromtimestamp(os.path.getmtime(path), datetime.timezone.utc)
+        with open(path, encoding="utf-8") as f:
+            return saved.isoformat(timespec="seconds"), json.load(f).get("stats", {})
+    except (OSError, ValueError):
+        return None, None
+
+
+def is_bedrock(uuid, name):
+    return name.startswith(".") or uuid.startswith(BEDROCK_UUID_PREFIX)
+
+
+def player_list():
+    names = player_names()
+    players = []
+    try:
+        uuids = [f[:-5] for f in os.listdir(PLAYER_STATS_DIR) if f.endswith(".json")]
+    except OSError:
+        return []
+    for uuid in uuids:
+        saved, stats = read_player_stats(uuid)
+        if stats is None:
+            continue
+        custom = stats.get("minecraft:custom", {})
+        name = names.get(uuid, "")
+        players.append({
+            "uuid": uuid,
+            "name": name.lstrip(".") or None,
+            "bedrock": is_bedrock(uuid, name),
+            "last_saved": saved,
+            "play_time": format_custom("play_time", custom.get("minecraft:play_time", 0)),
+            "play_time_ticks": custom.get("minecraft:play_time", 0),
+            "deaths": custom.get("minecraft:deaths", 0),
+            "mob_kills": custom.get("minecraft:mob_kills", 0),
+            "player_kills": custom.get("minecraft:player_kills", 0),
+        })
+    players.sort(key=lambda p: p["play_time_ticks"], reverse=True)
+    return players
+
+
+def player_detail(uuid):
+    saved, stats = read_player_stats(uuid)
+    if stats is None:
+        return None
+    name = player_names().get(uuid, "")
+    custom = []
+    for ident, value in stats.get("minecraft:custom", {}).items():
+        stat = ident.split(":", 1)[-1]
+        custom.append({
+            "label": game_lang().get("stat." + ident, pretty_id(ident)),
+            "value": value,
+            "display": format_custom(stat, value),
+        })
+    custom.sort(key=lambda c: c["label"])
+    groups = []
+    for stat_type, objects in stats.items():
+        if stat_type == "minecraft:custom" or not isinstance(objects, dict):
+            continue
+        type_name = stat_type.split(":", 1)[-1]
+        title = STAT_GROUP_TITLES.get(type_name) or game_lang().get(
+            f"stat_type.minecraft.{type_name}", pretty_id(stat_type))
+        rows = [{"label": object_label(ident), "value": value} for ident, value in objects.items()]
+        rows.sort(key=lambda r: r["value"], reverse=True)
+        groups.append({"title": title, "rows": rows})
+    groups.sort(key=lambda g: g["title"])
+    return {
+        "uuid": uuid,
+        "name": name.lstrip(".") or None,
+        "bedrock": is_bedrock(uuid, name),
+        "last_saved": saved,
+        "custom": custom,
+        "groups": groups,
+    }
 
 
 def main():

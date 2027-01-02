@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Player Stats · PETECRAFT</title>
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/players.css">
+</head>
+<body data-page="players">
+<header class="topbar"></header>
+<main>
+  <div class="page-head">
+    <h1>Player Stats</h1>
+    <p>Play time, deaths and more for everyone who has played here. Open a player to see all their stats.</p>
+  </div>
+
+  <section class="panel-box">
+    <div class="players-toolbar">
+      <input type="search" id="filter" placeholder="Find a player" aria-label="Find a player">
+      <span class="muted" id="count"></span>
+    </div>
+    <p class="muted" id="status">Loading…</p>
+    <table class="stats-table" id="players" hidden>
+      <thead>
+        <tr>
+          <th>Player</th>
+          <th class="num">Play time</th>
+          <th class="num">Deaths</th>
+          <th class="num">Mobs killed</th>
+          <th class="num">Players killed</th>
+          <th>Last saved</th>
+        </tr>
+      </thead>
+      <tbody id="players-body"></tbody>
+    </table>
+  </section>
+
+  <section class="panel-box" id="detail" hidden></section>
+</main>
+<script src="/assets/site.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const nf = (n) => Number(n || 0).toLocaleString();
+  let players = [];
+
+  function whenText(iso) {
+    if (!iso) return "–";
+    return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  function nameCell(p) {
+    const name = p.name || ("Unknown player " + p.uuid.slice(0, 8));
+    const tag = p.bedrock ? ' <span class="tag">Bedrock</span>' : "";
+    return `<a href="#${esc(p.uuid)}">${esc(name)}</a>${tag}`;
+  }
+
+  function render() {
+    const q = $("filter").value.trim().toLowerCase();
+    const shown = players.filter((p) => (p.name || p.uuid).toLowerCase().includes(q));
+    $("count").textContent = shown.length + (shown.length === 1 ? " player" : " players");
+    $("players").hidden = shown.length === 0;
+    $("players-body").innerHTML = shown.map((p) => `
+      <tr>
+        <td>${nameCell(p)}</td>
+        <td class="num">${esc(p.play_time)}</td>
+        <td class="num">${nf(p.deaths)}</td>
+        <td class="num">${nf(p.mob_kills)}</td>
+        <td class="num">${nf(p.player_kills)}</td>
+        <td>${esc(whenText(p.last_saved))}</td>
+      </tr>`).join("");
+    if (!shown.length && players.length) $("status").textContent = "No players match that name.";
+  }
+
+  async function loadList() {
+    const r = await window.SITE.api("/player-stats");
+    if (!r.ok) { $("status").textContent = "Could not load the players."; return; }
+    players = r.data.players || [];
+    $("status").textContent = players.length ? "" : "No players have joined yet.";
+    render();
+  }
+
+  async function showDetail(uuid) {
+    const box = $("detail");
+    box.hidden = false;
+    box.innerHTML = '<p class="muted">Loading…</p>';
+    const r = await window.SITE.api("/player-stats/" + encodeURIComponent(uuid));
+    if (!r.ok) { box.innerHTML = '<p class="muted">Could not load this player.</p>'; return; }
+    const d = r.data;
+    const name = d.name || ("Unknown player " + d.uuid.slice(0, 8));
+    const custom = (d.custom || []).map((c) =>
+      `<div class="kv"><span>${esc(c.label)}</span><strong>${esc(c.display)}</strong></div>`).join("");
+    const groups = (d.groups || []).map((g) => `
+      <details class="stat-group">
+        <summary>${esc(g.title)} <span class="muted">(${g.rows.length})</span></summary>
+        <table class="stats-table">
+          <tbody>${g.rows.map((row) =>
+            `<tr><td>${esc(row.label)}</td><td class="num">${nf(row.value)}</td></tr>`).join("")}</tbody>
+        </table>
+      </details>`).join("");
+    box.innerHTML = `
+      <div class="detail-head">
+        <h2>${esc(name)} ${d.bedrock ? '<span class="tag">Bedrock</span>' : ""}</h2>
+        <a class="muted" href="#">Back to all players</a>
+      </div>
+      <p class="muted">Last saved ${esc(whenText(d.last_saved))}. Stats are saved when a player leaves and periodically while they play.</p>
+      <h3>General</h3>
+      <div class="kv-list">${custom || '<p class="muted">No general stats yet.</p>'}</div>
+      <h3>Activity</h3>
+      ${groups || '<p class="muted">No activity stats yet.</p>'}`;
+    box.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function route() {
+    const uuid = decodeURIComponent(location.hash.slice(1));
+    if (uuid && /^[0-9a-f-]{36}$/.test(uuid)) showDetail(uuid);
+    else $("detail").hidden = true;
+  }
+
+  $("filter").addEventListener("input", render);
+  window.addEventListener("hashchange", route);
+  document.addEventListener("site:ready", () => { loadList(); route(); });
+})();
+</script>
+</body>
+</html>
