@@ -10,6 +10,7 @@ Create one with: python3 app.py hash-password
 """
 
 import datetime
+import html
 import glob
 import hashlib
 import hmac
@@ -501,6 +502,20 @@ def write_pin_icons():
             f.write(PIN_ICON_TEMPLATE.format(fill=fill))
 
 
+PIN_LABEL_MAX_DISTANCE = 1500  # blocks from the camera; labels hide when zoomed further out
+
+
+def pin_label_html(pin):
+    """The name shown above a pin. Escaped, so a name can't inject markup."""
+    name = html.escape(str(pin["name"]))
+    style = (
+        "transform: translate(-50%, calc(-100% - 36px)); white-space: nowrap; "
+        "background: rgba(20, 20, 20, 0.75); color: #fff; padding: 2px 6px; "
+        "border-radius: 4px; font: 12px sans-serif; pointer-events: none;"
+    )
+    return f"<div style='{style}'>{name}</div>"
+
+
 def marker_block(pins, dimension):
     lines = [
         MARKER_BEGIN,
@@ -522,6 +537,17 @@ def marker_block(pins, dimension):
             '        anchor: { x: 12, y: 32 }',
             f'        label: {json.dumps(str(pin["name"]))}',
             f'        detail: {json.dumps(str(pin.get("note", "")))}',
+            "      }",
+            # Name label above the pin, only shown when the camera is close enough to read it.
+            f'      "pin-label-{pin["id"]}": {{',
+            '        type: "html"',
+            f'        position: {{ x: {int(pin["x"])}, y: {int(pin["y"])}, z: {int(pin["z"])} }}',
+            f'        label: {json.dumps(str(pin["name"]))}',
+            f'        html: {json.dumps(pin_label_html(pin))}',
+            '        anchor: { x: 0, y: 0 }',
+            '        listed: false',
+            f'        min-distance: 0',
+            f'        max-distance: {PIN_LABEL_MAX_DISTANCE}',
             "      }",
         ]
     lines += ["    }", "  }", "}", MARKER_END]

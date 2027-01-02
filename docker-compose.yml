@@ -112,7 +112,7 @@ services:
     restart: unless-stopped
     environment:
       RCON_PASSWORD: "${RCON_PASSWORD}"
-      INTERVAL_HOURS: "6"
+      INTERVAL_HOURS: "2"
       KEEP_BACKUPS: "28"
     volumes:
       - minecraft_data:/data:ro

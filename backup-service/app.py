@@ -29,7 +29,7 @@ BACKUP_DIR = pathlib.Path(os.environ.get("BACKUP_DIR", "/backups"))
 WORLDS = [w for w in os.environ.get("WORLDS", "world,world_nether,world_the_end").split(",") if w]
 INTERVAL_HOURS = float(os.environ.get("INTERVAL_HOURS", "6"))
 KEEP = int(os.environ.get("KEEP_BACKUPS", "28"))
-NAME_RE = re.compile(r"^world-\d{8}-\d{6}-(scheduled|manual)(-pinned)?\.tar\.gz$")
+NAME_RE = re.compile(r"^world-[A-Za-z0-9._-]+\.tar\.gz$")
 PIN_MARK = "-pinned"
 
 lock = threading.Lock()
