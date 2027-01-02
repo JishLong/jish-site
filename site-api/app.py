@@ -453,6 +453,19 @@ PIN_BACKUP_DIR = os.environ.get("PIN_BACKUP_DIR", "/site-data/pin-backups")
 PLAYERS_FILE = os.environ.get("PLAYERS_FILE", "/mc-data/bluemap/web/maps/world/live/players.json")
 PIN_BACKUP_KEEP = 30
 DIMENSIONS = {"overworld", "the_nether", "the_end"}
+# Pin colours: name -> fill. The page's colour list must use the same names.
+PIN_COLORS = {
+    "red": "#d64545", "orange": "#e8872b", "yellow": "#e8c22b",
+    "green": "#3fa34d", "blue": "#3b7dd8", "purple": "#8a4fd0",
+}
+DEFAULT_PIN_COLOR = "red"
+ICONS_DIR = os.environ.get("ICONS_DIR", "/mc-icons")  # BlueMap's assets folder, read-write
+PIN_ICON_TEMPLATE = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="32" viewBox="0 0 24 32">'
+    '<path d="M12 0C5.4 0 0 5.4 0 12c0 9 12 20 12 20s12-11 12-20C24 5.4 18.6 0 12 0z" '
+    'fill="{fill}" stroke="#000" stroke-width="1.5"/>'
+    '<circle cx="12" cy="12" r="4.5" fill="#fff"/></svg>'
+)
 PIN_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 pins_lock = threading.Lock()
 
@@ -473,6 +486,20 @@ MARKER_END = "# END site pins"
 MARKER_BLOCK_RE = re.compile(re.escape(MARKER_BEGIN) + r".*?" + re.escape(MARKER_END) + r"\n?", re.S)
 
 
+def pin_color(pin):
+    color = pin.get("color", DEFAULT_PIN_COLOR)
+    return color if color in PIN_COLORS else DEFAULT_PIN_COLOR
+
+
+def write_pin_icons():
+    """Write one coloured pin image per colour into BlueMap's assets folder."""
+    if not os.path.isdir(ICONS_DIR):
+        return
+    for name, fill in PIN_COLORS.items():
+        with open(os.path.join(ICONS_DIR, f"pin-{name}.svg"), "w", encoding="utf-8") as f:
+            f.write(PIN_ICON_TEMPLATE.format(fill=fill))
+
+
 def marker_block(pins, dimension):
     lines = [
         MARKER_BEGIN,
@@ -490,6 +517,8 @@ def marker_block(pins, dimension):
             f'      "pin-{pin["id"]}": {{',
             '        type: "poi"',
             f'        position: {{ x: {int(pin["x"])}, y: {int(pin["y"])}, z: {int(pin["z"])} }}',
+            f'        icon: "assets/pin-{pin_color(pin)}.svg"',
+            '        anchor: { x: 12, y: 32 }',
             f'        label: {json.dumps(str(pin["name"]))}',
             f'        detail: {json.dumps(str(pin.get("note", "")))}',
             "      }",
@@ -500,6 +529,7 @@ def marker_block(pins, dimension):
 
 def write_marker_files(pins):
     """Put the pins into each map's config, replacing only the block the site wrote last time."""
+    write_pin_icons()
     for dimension, filename in MAP_CONFIGS.items():
         target = os.path.join(MAPS_DIR, filename)
         if not os.path.exists(target):
@@ -559,12 +589,15 @@ def clean_pin(data):
     name = str(data.get("name", "")).strip()
     note = str(data.get("note", "")).strip()
     dimension = str(data.get("dimension", "overworld"))
+    color = str(data.get("color", DEFAULT_PIN_COLOR))
     if not 1 <= len(name) <= 60:
         return None, "give the pin a name, up to 60 characters"
     if len(note) > 200:
         return None, "the note can be up to 200 characters"
     if dimension not in DIMENSIONS:
         return None, "choose overworld, nether or end"
+    if color not in PIN_COLORS:
+        return None, "choose one of the listed colours"
     try:
         x, y, z = (int(data[k]) for k in ("x", "y", "z"))
     except (KeyError, TypeError, ValueError):
@@ -576,6 +609,7 @@ def clean_pin(data):
         "name": name,
         "x": x, "y": y, "z": z,
         "dimension": dimension,
+        "color": color,
         "note": note,
         "created": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
     }, None
@@ -584,10 +618,11 @@ def clean_pin(data):
 def pins_csv():
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["name", "x", "y", "z", "dimension", "note", "created"])
+    writer.writerow(["name", "x", "y", "z", "dimension", "color", "note", "created"])
     for pin in load_pins():
         row = [pin.get("name", ""), pin.get("x"), pin.get("y"), pin.get("z"),
-               pin.get("dimension", ""), pin.get("note", ""), pin.get("created", "")]
+               pin.get("dimension", ""), pin.get("color", DEFAULT_PIN_COLOR), pin.get("note", ""),
+               pin.get("created", "")]
         # Stop spreadsheet programs from running text that starts like a formula.
         row = [("'" + v) if isinstance(v, str) and v[:1] in "=+-@" else v for v in row]
         writer.writerow(row)

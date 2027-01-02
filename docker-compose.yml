@@ -98,6 +98,12 @@ services:
         target: /mc-maps
         volume:
           subpath: config/bluemap/maps
+      # BlueMap's assets folder, writable, for the coloured pin images.
+      - type: volume
+        source: minecraft_data
+        target: /mc-icons
+        volume:
+          subpath: bluemap/web/assets
 
   # World backups. Takes live backups over RCON, every INTERVAL_HOURS, and serves the API for the
   # backup page at craft.jish.site/backups/. Not published; Caddy is the only way in.

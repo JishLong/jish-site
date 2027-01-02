@@ -39,6 +39,16 @@
             <option value="the_end">End</option>
           </select>
         </label>
+        <label>Colour
+          <select name="color">
+            <option value="red">Red</option>
+            <option value="orange">Orange</option>
+            <option value="yellow">Yellow</option>
+            <option value="green">Green</option>
+            <option value="blue">Blue</option>
+            <option value="purple">Purple</option>
+          </select>
+        </label>
         <label class="wide">Note (optional)<input name="note" maxlength="200" placeholder="What is here?"></label>
         <div class="wide"><button type="submit" class="btn" id="pin-add">Add pin</button></div>
         <div class="form-error wide" id="pin-error" role="alert"></div>
@@ -64,6 +74,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const DIM = { overworld: "Overworld", the_nether: "Nether", the_end: "End" };
+  const COLOURS = { red: "#d64545", orange: "#e8872b", yellow: "#e8c22b", green: "#3fa34d", blue: "#3b7dd8", purple: "#8a4fd0" };
   let admin = false;
 
   async function loadPlayers() {
@@ -90,7 +101,7 @@
     $("pins").hidden = pins.length === 0;
     $("pins-body").innerHTML = pins.map((p) => `
       <tr>
-        <td>${esc(p.name)}</td>
+        <td><span class="swatch" style="background:${COLOURS[p.color] || COLOURS.red}"></span>${esc(p.name)}</td>
         <td>${p.x}, ${p.y}, ${p.z}</td>
         <td>${esc(DIM[p.dimension] || p.dimension)}</td>
         <td class="note">${esc(p.note)}</td>
@@ -110,7 +121,7 @@
     const f = e.target;
     const body = {
       name: f.name.value, x: f.x.value, y: f.y.value, z: f.z.value,
-      dimension: f.dimension.value, note: f.note.value,
+      dimension: f.dimension.value, color: f.color.value, note: f.note.value,
     };
     $("pin-error").textContent = "";
     $("pin-add").disabled = true;
