@@ -26,14 +26,13 @@
         <span class="chip">Minecraft <span id="i-version">26.4.1</span></span>
       </div>
 
-      <p class="countdown-title">Countdown to January 2, 12:00 PM EST</p>
-      <div class="countdown" id="countdown">
-        <div><span id="cd-days">--</span><small>days</small></div>
-        <div><span id="cd-hours">--</span><small>hours</small></div>
-        <div><span id="cd-mins">--</span><small>minutes</small></div>
-        <div><span id="cd-secs">--</span><small>seconds</small></div>
+      <p class="countdown-title" id="season-title">Season 10 begins January 2, 12:00 PM EST</p>
+      <div class="countdown" id="counter" hidden>
+        <div><span id="el-days">--</span><small>days</small></div>
+        <div><span id="el-hours">--</span><small>hours</small></div>
+        <div><span id="el-mins">--</span><small>minutes</small></div>
+        <div><span id="el-secs">--</span><small>seconds</small></div>
       </div>
-      <p class="countdown-note" id="cd-note"></p>
       <p class="splash" id="splash" hidden></p>
     </div>
   </section>
@@ -42,19 +41,26 @@
 <script src="/assets/site.js"></script>
 <script>
 (function () {
-  const target = new Date("2027-01-02T17:00:00Z"); // 12:00 PM EST
+  const seasonStart = new Date("2027-01-02T17:00:00Z"); // Season 10: 12:00 PM EST
   const $ = (id) => document.getElementById(id);
   function tick() {
-    let diff = Math.max(0, target - Date.now());
+    const now = Date.now();
+    if (now < seasonStart) {
+      $("season-title").textContent = "Season 10 begins January 2, 12:00 PM EST";
+      $("counter").hidden = true;
+      return;
+    }
+    $("season-title").textContent = "Season 10 began January 2, 12:00 PM EST";
+    $("counter").hidden = false;
+    let diff = now - seasonStart;
     const d = Math.floor(diff / 86400000); diff %= 86400000;
     const h = Math.floor(diff / 3600000); diff %= 3600000;
     const m = Math.floor(diff / 60000);
     const s = Math.floor((diff % 60000) / 1000);
-    $("cd-days").textContent = d;
-    $("cd-hours").textContent = String(h).padStart(2, "0");
-    $("cd-mins").textContent = String(m).padStart(2, "0");
-    $("cd-secs").textContent = String(s).padStart(2, "0");
-    $("cd-note").textContent = target - Date.now() <= 0 ? "It's time!" : "";
+    $("el-days").textContent = d;
+    $("el-hours").textContent = String(h).padStart(2, "0");
+    $("el-mins").textContent = String(m).padStart(2, "0");
+    $("el-secs").textContent = String(s).padStart(2, "0");
   }
   tick(); setInterval(tick, 1000);
 
