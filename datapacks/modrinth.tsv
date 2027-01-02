@@ -2,4 +2,3 @@
 # Modrinth URLs are stable per version. install-datapacks.sh checks each sha256.
 attract-villagers-V.3.0.4.zip	a186ceac612fbadf203e80f0c295c249070fbe2d299c9896be5d3712384c0202	https://cdn.modrinth.com/data/YVntT9x9/versions/S599hDi0/pk_attract_villagers_V.3.0.4_mc_26.3.zip
 waystones-V.3.6.2.zip	9be6fc10eaa65b464a4fbedf3b253fc556752bc748ba1e56e75facdab15132b5	https://cdn.modrinth.com/data/UKUcgltR/versions/ggoZTyPh/pk_waystones_V.3.6.2_mc_26.3.zip
-veinminer-enchantment-1.3.6.zip	88e62970f644a7ceb6ea5312a31af737c256e899b339236ce804da88b344fb56	https://cdn.modrinth.com/data/4sP0LXxp/versions/isvS7Giv/veinminer-enchantment-1.3.6.zip

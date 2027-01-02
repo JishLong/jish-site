@@ -57,7 +57,7 @@ services:
       SIMULATION_DISTANCE: "6"
       SERVER_NAME: "PeteCraft"
       MOTD: "6GWR S10 - PeteCraft"
-      MODRINTH_PROJECTS: "fabric-api,viafabric,viaversion,viabackwards,bluemap,fabricproxy-lite,lithium,ferrite-core,c2me-fabric,scalablelux,spark,fabric-language-kotlin,veinminer"
+      MODRINTH_PROJECTS: "fabric-api,viafabric,viaversion,viabackwards,bluemap,fabricproxy-lite,lithium,ferrite-core,c2me-fabric,scalablelux,spark,fabric-language-kotlin,veinminer,veinminer-enchantment"
       MODRINTH_DOWNLOAD_DEPENDENCIES: "required"
       MODRINTH_ALLOWED_VERSION_TYPE: "alpha"
       REPLACE_ENV_VARIABLES: "TRUE"
