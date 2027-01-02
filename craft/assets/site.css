@@ -325,3 +325,13 @@ footer {
   .topbar nav a { padding: 12px 14px; font-size: 12px; }
   main { padding: 22px 14px 50px; }
 }
+
+.splash {
+  margin: 18px 0 0;
+  font-size: 13px;
+  color: var(--brown);
+  background: var(--cream);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 14px;
+}

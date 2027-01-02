@@ -34,6 +34,7 @@
         <div><span id="cd-secs">--</span><small>seconds</small></div>
       </div>
       <p class="countdown-note" id="cd-note"></p>
+      <p class="splash" id="splash" hidden></p>
     </div>
   </section>
 </main>
@@ -67,6 +68,13 @@
     }
     setTimeout(() => { $("ip-hint").textContent = "click to copy"; }, 1600);
   });
+
+  // A fun stat from the player stats, refreshed about every hour on the server.
+  fetch("/api/splash", { cache: "no-store" }).then(r => r.json()).then(d => {
+    if (!d.text) return;
+    $("splash").textContent = d.text;
+    $("splash").hidden = false;
+  }).catch(() => {});
 
   fetch("/api/info", { cache: "no-store" }).then(r => r.json()).then(info => {
     $("motd").textContent = info.motd;

@@ -6,7 +6,6 @@
     { href: "/backups/", label: "Backups", key: "backups" },
     { href: "/info/", label: "Server Info", key: "info" },
     { href: "/map/", label: "Map", key: "map" },
-    { href: "/players/", label: "Players", key: "players" },
   ];
 
   const page = document.body.dataset.page || "";

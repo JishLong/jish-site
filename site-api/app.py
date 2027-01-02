@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import os
+import random
 import re
 import secrets
 import socket
@@ -894,13 +895,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, contents_info())
         if path == "/api/players":
             return self._send(200, {"players": live_players()})
-        if path == "/api/player-stats":
-            return self._send(200, {"players": player_list()})
-        if path.startswith("/api/player-stats/"):
-            detail = player_detail(path[len("/api/player-stats/"):])
-            if detail is None:
-                return self._send(404, {"error": "no such player"})
-            return self._send(200, detail)
+        if path == "/api/splash":
+            return self._send(200, splash_line())
         if path == "/api/pins":
             return self._send(200, {"pins": load_pins()})
         if path == "/api/pins.csv":
@@ -1055,7 +1051,6 @@ USERCACHE_FILE = os.environ.get("USERCACHE_FILE", "/mc-data/usercache.json")
 LANG_JAR_GLOB = os.environ.get("LANG_JAR_GLOB", "/mc-data/versions/*/server-*.jar")
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 BEDROCK_UUID_PREFIX = "00000000-0000-0000-0009-"  # Geyser's player ids
-STAT_GROUP_TITLES = {"killed": "Mobs killed", "killed_by": "Killed by"}
 _lang = {}
 _lang_lock = threading.Lock()
 
@@ -1121,71 +1116,131 @@ def read_player_stats(uuid):
         return None, None
 
 
-def is_bedrock(uuid, name):
-    return name.startswith(".") or uuid.startswith(BEDROCK_UUID_PREFIX)
+# ---- Home page splash: one fun stat, picked from the player stats, refreshed hourly ----
+SPLASH_FILE = os.environ.get("SPLASH_FILE", "/site-data/splash.json")
+SPLASH_INTERVAL_SECONDS = 3600
+SPLASH_MIN_PLAY_TICKS = 20 * 3600  # one hour of play before a player counts in "fewest" lines
+_splash_lock = threading.Lock()
+CUSTOM_SUPERLATIVES = [
+    ("mob_kills", "has killed the most mobs"),
+    ("player_kills", "has killed the most players"),
+    ("deaths", "has died the most"),
+    ("jump", "has jumped the most"),
+    ("walk_one_cm", "has walked the furthest"),
+    ("sprint_one_cm", "has sprinted the furthest"),
+    ("fly_one_cm", "has flown the furthest"),
+    ("play_time", "has played the longest"),
+    ("animals_bred", "has bred the most animals"),
+    ("fish_caught", "has caught the most fish"),
+    ("open_chest", "has opened the most chests"),
+]
+OBJECT_WORDING = {
+    "mined": "has mined the most {obj}",
+    "crafted": "has crafted the most {obj}",
+    "used": "has used the most {obj}",
+    "broken": "has broken the most {obj}",
+    "picked_up": "has picked up the most {obj}",
+    "killed": "has killed the most {obj}",
+    "killed_by": "has died to {obj} the most",
+}
 
 
-def player_list():
+def load_player_stats():
+    """{uuid: (name, stats)} for every player with a stats file."""
     names = player_names()
-    players = []
+    players = {}
     try:
-        uuids = [f[:-5] for f in os.listdir(PLAYER_STATS_DIR) if f.endswith(".json")]
+        files = os.listdir(PLAYER_STATS_DIR)
     except OSError:
-        return []
-    for uuid in uuids:
-        saved, stats = read_player_stats(uuid)
-        if stats is None:
+        return players
+    for filename in files:
+        if not filename.endswith(".json"):
             continue
-        custom = stats.get("minecraft:custom", {})
-        name = names.get(uuid, "")
-        players.append({
-            "uuid": uuid,
-            "name": name.lstrip(".") or None,
-            "bedrock": is_bedrock(uuid, name),
-            "last_saved": saved,
-            "play_time": format_custom("play_time", custom.get("minecraft:play_time", 0)),
-            "play_time_ticks": custom.get("minecraft:play_time", 0),
-            "deaths": custom.get("minecraft:deaths", 0),
-            "mob_kills": custom.get("minecraft:mob_kills", 0),
-            "player_kills": custom.get("minecraft:player_kills", 0),
-        })
-    players.sort(key=lambda p: p["play_time_ticks"], reverse=True)
+        uuid = filename[:-5]
+        _, stats = read_player_stats(uuid)
+        if stats is not None:
+            players[uuid] = (names.get(uuid, "").lstrip(".") or "Unknown player", stats)
     return players
 
 
-def player_detail(uuid):
-    saved, stats = read_player_stats(uuid)
-    if stats is None:
+def top_player(values):
+    """(uuid, value) for the one player with the highest value above zero, or None on a tie."""
+    ranked = sorted(((v, u) for u, v in values.items() if v > 0), reverse=True)
+    if not ranked or (len(ranked) > 1 and ranked[0][0] == ranked[1][0]):
         return None
-    name = player_names().get(uuid, "")
-    custom = []
-    for ident, value in stats.get("minecraft:custom", {}).items():
-        stat = ident.split(":", 1)[-1]
-        custom.append({
-            "label": game_lang().get("stat." + ident.replace(":", "."), pretty_id(ident)),
-            "value": value,
-            "display": format_custom(stat, value),
-        })
-    custom.sort(key=lambda c: c["label"])
-    groups = []
-    for stat_type, objects in stats.items():
-        if stat_type == "minecraft:custom" or not isinstance(objects, dict):
-            continue
-        type_name = stat_type.split(":", 1)[-1]
-        title = STAT_GROUP_TITLES.get(type_name) or game_lang().get(
-            f"stat_type.minecraft.{type_name}", pretty_id(stat_type))
-        rows = [{"label": object_label(ident), "value": value} for ident, value in objects.items()]
-        rows.sort(key=lambda r: r["value"], reverse=True)
-        groups.append({"title": title, "rows": rows})
-    groups.sort(key=lambda g: g["title"])
-    return {
-        "uuid": uuid,
-        "name": name.lstrip(".") or None,
-        "bedrock": is_bedrock(uuid, name),
-        "last_saved": saved,
-        "custom": custom,
-        "groups": groups,
-    }
+    return ranked[0][1], ranked[0][0]
+
+
+def build_facts(players):
+    """Every superlative line that the current stats support."""
+    facts = []
+    if len(players) < 2:
+        return facts
+
+    def custom(uuid, stat):
+        return players[uuid][1].get("minecraft:custom", {}).get("minecraft:" + stat, 0)
+
+    for stat, wording in CUSTOM_SUPERLATIVES:
+        win = top_player({u: custom(u, stat) for u in players})
+        if win:
+            uuid, value = win
+            facts.append(f"{players[uuid][0]} {wording}: {format_custom(stat, value)}")
+
+    # Fewest deaths, counting only players who have played for at least an hour.
+    experienced = [u for u in players if custom(u, "play_time") >= SPLASH_MIN_PLAY_TICKS]
+    if len(experienced) >= 2:
+        fewest = sorted((custom(u, "deaths"), u) for u in experienced)
+        if fewest[0][0] < fewest[1][0]:
+            facts.append(f"{players[fewest[0][1]][0]} has the fewest deaths: {fewest[0][0]:,}")
+
+    # Objects, e.g. "has mined the most Diamond Ore", and "only player never killed by a Warden".
+    objects = {}
+    for uuid, (_, stats) in players.items():
+        for stat_type, entries in stats.items():
+            if stat_type == "minecraft:custom" or not isinstance(entries, dict):
+                continue
+            kind = stat_type.split(":", 1)[-1]
+            if kind not in OBJECT_WORDING:
+                continue
+            for ident, value in entries.items():
+                objects.setdefault((kind, ident), {})[uuid] = value
+    for (kind, ident), values in sorted(objects.items()):
+        obj = object_label(ident)
+        win = top_player(values)
+        if win:
+            uuid, value = win
+            facts.append(f"{players[uuid][0]} {OBJECT_WORDING[kind].format(obj=obj)}: {value:,}")
+        if kind == "killed_by" and experienced:
+            zero = [u for u in experienced if values.get(u, 0) == 0]
+            if len(zero) == 1 and len(experienced) >= 2:
+                facts.append(f"{players[zero[0]][0]} is the only player who has never been killed by {obj}")
+    return facts
+
+
+def splash_line():
+    """The current home page line. Picked at random, kept for an hour, never the same line twice in a row."""
+    with _splash_lock:
+        try:
+            with open(SPLASH_FILE, encoding="utf-8") as f:
+                current = json.load(f)
+        except (OSError, ValueError):
+            current = {}
+        fresh = time.time() - current.get("updated", 0) < SPLASH_INTERVAL_SECONDS
+        if fresh and "text" in current:
+            return current
+        facts = build_facts(load_player_stats())
+        previous = current.get("text")
+        choices = [f for f in facts if f != previous] or facts
+        current = {"text": random.choice(choices) if choices else None, "updated": time.time()}
+        try:
+            os.makedirs(os.path.dirname(SPLASH_FILE), exist_ok=True)
+            tmp = SPLASH_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(current, f)
+            os.replace(tmp, SPLASH_FILE)
+        except OSError as err:
+            log(f"could not save the splash line: {err}")
+        return current
 
 
 def main():
